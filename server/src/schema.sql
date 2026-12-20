@@ -409,3 +409,4 @@ alter table clubs add column if not exists exco_access boolean not null default 
 alter table people add column if not exists exco_access boolean not null default false;
 alter table people add column if not exists exco_role text;
 alter table people add column if not exists cred_read boolean;
+alter table clubs add column if not exists agenda_online text;

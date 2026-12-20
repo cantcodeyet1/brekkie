@@ -6,6 +6,10 @@ import { themeGradient } from '../themes.js';
 import { Loading, Select } from '../ui.jsx';
 import { shown } from './agendaTimes.js';
 import SpeechSheet from './SpeechSheet.jsx';
+import { ZONES, shiftBetween } from '../zones.js';
+
+const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* storage blocked */ } return null; };
+const mine = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return ZONES.some(([v]) => v === z) ? z : ''; };
 
 /* the timing lights of a speech, from its length such as "5 - 7 min": green at the shortest, red at the longest */
 function Lights({ length }) {
@@ -37,21 +41,33 @@ export default function PublicAgenda() {
   const [query] = useSearchParams();
   const [picked, setPicked] = useState(query.get('meeting') || '');
   const { data, error } = useApi(`/public/agenda/${code}${picked ? `?meeting=${picked}` : ''}`);
+  const [dark, setDark] = useState(() => { const v = keep('brekkie_agenda_dark'); return v ? v === '1' : !!window.matchMedia?.('(prefers-color-scheme: dark)').matches; });
+  const [zone, setZone] = useState(() => keep('brekkie_agenda_zone') || mine());
   // ?print=1: the VPE asked for a PDF, so open the print window once the page is drawn
   useEffect(() => { if (data && query.get('print')) { const t = setTimeout(() => window.print(), 600); return () => clearTimeout(t); } }, [!!data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <p className="pa-note">This agenda link is not working. Ask your club for the current one.</p>;
   if (!data) return <Loading />;
   const { club, meetings, agenda: a } = data;
   if (club.design === 'speechaholic') {
+    const home = club.online?.zone || 'Asia/Shanghai', shown_ = zone || home, meet = meetings.find((m) => String(m.id) === String(picked || data.meeting));
+    const zonePicker = (
+      <div className="ss-zone">
+        <small>Display timezone</small>
+        <Select label="Display timezone" searchable value={shown_} options={ZONES.map(([v, l]) => ({ value: v, label: l }))} onChange={(v) => { setZone(v); keep('brekkie_agenda_zone', v); }} />
+      </div>
+    );
     return (
-      <div className="pa pa-ss">
+      <div className={'pa pa-ss' + (dark ? ' dark' : '')}>
         {a && (
           <nav className="pa-bar">
             <Select className="pa-pick" label="Meeting date" value={picked || String(data.meeting)} onChange={setPicked} options={meetings.map((m) => ({ value: String(m.id), label: fmtDate(m.date) }))} />
+            <span className="pa-bar-r">
+            <button type="button" className="ss-mode" aria-pressed={dark} onClick={() => { setDark(!dark); keep('brekkie_agenda_dark', dark ? '0' : '1'); }}>{dark ? '☀ Light' : '☾ Dark'}</button>
             <button type="button" className="ss-print" onClick={() => window.print()}>Print / PDF</button>
+            </span>
           </nav>
         )}
-        {a ? <SpeechSheet club={club} agenda={a} /> : <p className="pa-note">No meetings yet.</p>}
+        {a ? <SpeechSheet club={club} agenda={a} number={meet?.number} dark={dark} zonePicker={zonePicker} shift={shiftBetween(home, shown_, meet?.date)} /> : <p className="pa-note">No meetings yet.</p>}
       </div>
     );
   }

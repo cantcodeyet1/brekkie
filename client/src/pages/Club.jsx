@@ -6,6 +6,7 @@ import { Avatar, Btn, ErrorMsg, I, SkPage, SkRows, Modal, Page, PathPick, Select
 import { PwPair, pwGood } from './Landing.jsx';
 import { BulkInvite } from './Vpe.jsx';
 import { PatternFields, datesFor, fmtDate, newPattern } from './Wizard.jsx';
+import OnlineDetails from './OnlineDetails.jsx';
 import AgendaTemplate from './AgendaTemplate.jsx';
 
 /* ───────── the VPE's club page: at a glance, invite, meeting pattern, visitor access ───────── */
@@ -123,6 +124,7 @@ export default function Club() {
                 {[['brekkie', 'Brekkie design'], ['speechaholic', 'Speechaholic design']].map(([v, l]) => <button type="button" key={v} role="radio" aria-checked={look.data?.design === v} className={look.data?.design === v ? 'on' : ''}
                   onClick={async () => { try { await api('/vpe/club/agenda-design', { method: 'PUT', body: { design: v } }); look.reload(); toast(l); } catch (e) { toast(e.message); } }}>{l}</button>)}
               </div>
+              {look.data?.design === 'speechaholic' && <OnlineDetails value={look.data.online} onSaved={look.reload} />}
               <AgendaTemplate value={agenda || null} onChange={setAgenda} number={tm} members={ppl.data || []} />
               <label className="exco-sw">
                 <input type="checkbox" role="switch" checked={!!data.club.exco_access}

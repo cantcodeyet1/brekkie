@@ -3585,8 +3585,8 @@ button.it-go{background:none;border:0;padding:0;cursor:pointer}
 .ri-aw .ri-t{display:grid;gap:6px;min-width:180px;flex:1}
 
 .at-paste{margin-left:14px}
-.exco-sw{display:flex;gap:12px;align-items:flex-start;margin:16px 0;cursor:pointer}
-.exco-sw input{position:absolute;opacity:0;width:1px;height:1px}
+.exco-sw{position:relative;display:flex;gap:12px;align-items:flex-start;margin:16px 0;cursor:pointer}
+.exco-sw input{position:absolute;top:0;left:0;opacity:0;width:1px;height:1px}
 .exco-sw>i{flex:none;width:44px;height:26px;border-radius:99px;background:#d2d2d7;position:relative;transition:background .2s}
 .exco-sw>i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
 .exco-sw input:checked+i{background:var(--blue)}
@@ -3594,3 +3594,44 @@ button.it-go{background:none;border:0;padding:0;cursor:pointer}
 .exco-sw input:focus-visible+i{outline:2px solid var(--blue);outline-offset:2px}
 .exco-sw b{display:block;font:600 14.5px var(--head)}
 .exco-sw small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+
+.at-pbox{margin:10px 0 14px}
+.at-pbox .fl{margin-bottom:6px}
+
+/* joining details, timezone and dark mode on the Speechaholic sheet */
+.ss-slogan{font-style:italic;opacity:.85!important;font-size:13px!important}
+.ss-info{flex-direction:row;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.ss-info-l{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ss-info-r{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.ss-zone{min-width:230px;padding:10px 12px;border:1px solid #ebe4e0;border-radius:12px;display:grid;gap:6px}
+.ss-qr{display:flex;gap:14px}
+.ss-qr figure{margin:0;text-align:center;font-size:11px;color:#7d6a66}
+.ss-qr img{display:block;width:104px;height:104px;object-fit:contain;background:#fff;border:1px solid #ebe4e0;border-radius:8px;padding:4px;margin-bottom:4px}
+.ss-qrnote{margin:0;font-size:12px;color:#7d6a66}
+.ss.narrow .ss-info-r{align-items:stretch;width:100%}.ss.narrow .ss-qr{justify-content:center}.ss.narrow .ss-qrnote{text-align:center}
+.pa-bar-r{display:flex;gap:10px;margin-left:auto}
+.ss-mode{font:600 14px var(--head);border:1px solid #d9d2ce;background:#fff;color:#2e1d1d;border-radius:10px;padding:0 16px;min-height:42px;cursor:pointer}
+.odet{display:grid;gap:10px;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.odet-qr{display:flex;align-items:center;gap:12px}.odet-qr img{width:88px;height:88px;object-fit:contain;border:1px solid var(--line);border-radius:8px}
+.odet-up{position:relative;cursor:pointer;display:inline-block}.odet-up input{position:absolute;top:0;left:0;width:1px;height:1px;opacity:0}
+@media screen{
+.pa.pa-ss.dark{background:#0a0a0a}
+.pa-ss.dark .ss-mode{background:#1c1c1c;color:#f2f2f2;border-color:#333}
+.ss.dark{background:#141414;border-color:#2a2a2a;color:#f2f2f2}
+.ss.dark .ss-head{background:linear-gradient(90deg,#004165,#006094)}
+.ss.dark .ss-bar{background:linear-gradient(90deg,#3B0104,#781327)}
+.ss.dark .ss-info,.ss.dark footer,.ss.dark .ss-sum,.ss.dark .ss-mission{background:#101010;border-color:#2a2a2a}
+.ss.dark .ss-main,.ss.dark th,.ss.dark td,.ss.dark .ss-zone,.ss.dark .ss-qr img{border-color:#2a2a2a}
+.ss.dark .ss-section td,.ss.dark.narrow tr.ss-section{background:#23210f}
+.ss.dark.narrow tr{border-color:#2a2a2a}
+.ss.dark .ss-title em{background:#2a2a2a;color:#f2f2f2}
+.ss.dark th,.ss.dark .ss-time,.ss.dark .ss-role,.ss.dark .ss-title,.ss.dark small,.ss.dark .ss-info b,.ss.dark dt,.ss.dark .ss-dots,.ss.dark .ss-section span,.ss.dark .ss-sum,.ss.dark footer,.ss.dark .ss-qr figure,.ss.dark .ss-qrnote,.ss.dark .ss-session small{color:#a8a29f}
+.ss.dark aside h2,.ss.dark footer a{color:#F2DF74}
+.ss.dark .ss-word h2{color:#fff}
+}
+@media screen{
+html:has(.pa-ss.dark),body:has(.pa-ss.dark),body:has(.pa-ss.dark) #root{background:#0a0a0a}
+.pa-ss.dark .pa-bar button:not(.ss-print):not(.ss-mode),.ss.dark .ss-zone button{background:#1c1c1c;border-color:#333;color:#f2f2f2}
+.ss.dark .ss-zone button *,.pa-ss.dark .pa-bar .pa-pick button *{color:#f2f2f2}
+}
+.ss-zone button{color:#2e1d1d;border:1px solid #ebe4e0}

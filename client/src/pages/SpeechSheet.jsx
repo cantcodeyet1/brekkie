@@ -2,6 +2,7 @@
 // permission), drawn from Brekkie's own data: the roster and the running order.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { maxMinutes, shown, toHhmm } from './agendaTimes.js';
+import { moved } from '../zones.js';
 
 const MISSION = 'We provide a supportive and positive learning experience in which members are empowered to develop communication and leadership skills, resulting in greater self-confidence and personal growth.';
 const HOLDER = { TMOD: 'tmod', 'General Evaluator': 'ge', Grammarian: 'grammarian', 'Ah Counter': 'ah', Timer: 'timer', 'Table Topics Master': 'ttm' };
@@ -14,7 +15,8 @@ const lights = (max) => (!max ? null : max <= 2 ? [1, 1.5, 2] : max === 3 ? [1, 
 const speechLights = (length) => { const n = (String(length || '').match(/\d+/g) || []).map(Number); if (!n.length) return [5, 6, 7]; const lo = Math.min(...n), hi = Math.max(...n); return [lo, (lo + hi) / 2, hi]; };
 
 /* the running order as the table's rows, under the headings the design uses */
-function rowsOf(a) {
+function rowsOf(a, shift = 0) {
+  const span = (t, min) => range(moved(t, shift), min);
   const out = [];
   let section = '';
   const head = (label, note) => { if (label !== section) { section = label; if (label) out.push({ head: label, note, key: `h-${label}-${out.length}` }); } };
@@ -26,7 +28,7 @@ function rowsOf(a) {
       a.reports.items.forEach((r) => {
         const min = parseInt(r.min, 10) || 0, holder = r.role === 'General Evaluator' ? r.role : r.role;
         const [name, title] = who(holder);
-        out.push({ key: `${b.id}-${r.role}`, time: range(t, min), session: r.role === 'General Evaluator' ? 'General Evaluation' : `${r.role}’s Report`, role: name, title, lights: lights(min) });
+        out.push({ key: `${b.id}-${r.role}`, time: span(t, min), session: r.role === 'General Evaluator' ? 'General Evaluation' : `${r.role}’s Report`, role: name, title, lights: lights(min) });
         t = plus(t, min);
       });
       return;
@@ -34,14 +36,14 @@ function rowsOf(a) {
     const min = parseInt(b.min, 10) || 0;
     head(/table topics/i.test(b.title) ? 'Table Topics' : /evaluat/i.test(b.title) ? 'Evaluations' : /break/i.test(b.title) ? 'Break and Networking' : /(final remarks|closing|awards|business|adjourn)/i.test(b.title) ? 'Closing' : '', /evaluat/i.test(b.title) ? 'Hosted by the General Evaluator' : '');
     const [name, title] = who(b.owner);
-    out.push({ key: b.id, time: range(b.time, min), session: b.title, note: b.topic, role: name, title, lights: /break/i.test(b.title) ? null : lights(min), only: /break/i.test(b.title) ? min : 0 });
+    out.push({ key: b.id, time: span(b.time, min), session: b.title, note: b.topic, role: name, title, lights: /break/i.test(b.title) ? null : lights(min), only: /break/i.test(b.title) ? min : 0 });
   };
   a.before.forEach(item);
   (a.speeches || []).forEach((s, i) => {
     head('Prepared Speeches');
     const [name, title] = split(s.name);
     const max = s.length ? maxMinutes(s.length) : 7;
-    out.push({ key: `s-${s.role_id}`, time: range(s.time, max), session: `Prepared Speech ${i + 1}`, note: [s.project_line, s.project_name].filter(Boolean).join(' · '), extra: s.evaluator && `Evaluator: ${s.evaluator}`, role: name, title: s.title || title, lights: speechLights(s.length) });
+    out.push({ key: `s-${s.role_id}`, time: span(s.time, max), session: `Prepared Speech ${i + 1}`, note: [s.project_line, s.project_name].filter(Boolean).join(' · '), extra: s.evaluator && `Evaluator: ${s.evaluator}`, role: name, title: s.title || title, lights: speechLights(s.length) });
   });
   a.after.forEach(item);
   return out;
@@ -49,7 +51,8 @@ function rowsOf(a) {
 
 const Dot = ({ c, children }) => <span><i className={c} />{children}</span>;
 
-export default function SpeechSheet({ club, agenda: a }) {
+export default function SpeechSheet({ club, agenda: a, number, shift = 0, dark = false, zonePicker = null }) {
+  const on = club.online || {};
   const box = useRef();
   const [w, setW] = useState(960);
   useLayoutEffect(() => {
@@ -59,27 +62,41 @@ export default function SpeechSheet({ club, agenda: a }) {
     return () => ro.disconnect();
   }, []);
   const narrow = w < 430, zoom = !narrow && w < 960 ? w / 960 : 1;
-  const rows = rowsOf(a);
+  const rows = rowsOf(a, shift);
   const total = toHhmm(a.start) && toHhmm(a.ends) ? ((+a.ends.slice(0, 2)) * 60 + (+a.ends.slice(2))) - ((+a.start.slice(0, 2)) * 60 + (+a.start.slice(2))) : 0;
   return (
     <div ref={box} className="ss-box">
-      <article className={'ss' + (narrow ? ' narrow' : '')} style={narrow ? undefined : { width: 960, zoom }}>
+      <article className={'ss' + (narrow ? ' narrow' : '') + (dark ? ' dark' : '')} style={narrow ? undefined : { width: 960, zoom }}>
         <header className="ss-head">
           <img src="/toastmasters-logo.svg" alt="Toastmasters International logo" />
           <div>
             <h1>{club.name}</h1>
+            {on.slogan && <p className="ss-slogan">{on.slogan}</p>}
             <p>{[a.region, club.number && `Club No. ${club.number}`].filter(Boolean).join(', ')}</p>
           </div>
         </header>
         <div className="ss-info">
+          <div className="ss-info-l">
           <small>Meeting information</small>
+          {number && <div><b>Meeting No.:</b> {number}</div>}
+          {on.meeting_id && <><div><b>Platform:</b> {on.platform || 'Zoom'}</div><div><b>Meeting ID:</b> {on.meeting_id}</div>{on.passcode && <div><b>Passcode:</b> {on.passcode}</div>}</>}
           {club.venue && <div><b>Venue:</b> {club.venue}</div>}
           {a.quote && <div><i>{a.quote}</i></div>}
           <div><b>Next meeting:</b> {a.next.day} {a.next.month} {a.next.year}</div>
+          </div>
+          <div className="ss-info-r">
+            {zonePicker}
+            {(on.wechat || on.whatsapp) && (
+              <div className="ss-qr">
+                {[['wechat', 'WeChat'], ['whatsapp', 'WhatsApp']].filter(([k]) => on[k]).map(([k, l]) => <figure key={k}><img src={on[k]} alt={`${l} QR code`} /><figcaption>{l}</figcaption></figure>)}
+              </div>
+            )}
+            {on.note && (on.wechat || on.whatsapp) && <p className="ss-qrnote">{on.note}</p>}
+          </div>
         </div>
         <div className="ss-bar">
           <p><b>{a.theme || 'Regular Meeting'}</b><span>{a.date}</span></p>
-          <span>{shown(a.start)} – {shown(a.ends)}</span>
+          <span>{shown(moved(a.start, shift))} – {shown(moved(a.ends, shift))}</span>
         </div>
         <div className="ss-body">
           <div className="ss-main">

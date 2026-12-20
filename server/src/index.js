@@ -818,17 +818,26 @@ app.post('/api/vpe/meetings/:id/reset-feedback', needPerson, needVpe, wrap(async
 /* ───────── the club's one shared agenda link ───────── */
 app.get('/api/vpe/agenda-link', needPerson, needVpe, wrap(async (req, res) => {
   await q('update clubs set agenda_code=$1 where id=$2 and agenda_code is null', [token().slice(0, 10), req.person.club_id]);
-  const [c] = await q('select agenda_code, agenda_design from clubs where id=$1', [req.person.club_id]);
-  res.json({ code: c.agenda_code, design: c.agenda_design || 'brekkie' });
+  const [c] = await q('select agenda_code, agenda_design, agenda_online from clubs where id=$1', [req.person.club_id]);
+  res.json({ code: c.agenda_code, design: c.agenda_design || 'brekkie', online: onlineOf(c.agenda_online) });
 }));
 app.put('/api/vpe/club/agenda-design', needPerson, needVpe, wrap(async (req, res) => {
   const design = req.body?.design === 'speechaholic' ? 'speechaholic' : null;
   await q('update clubs set agenda_design=$1 where id=$2', [design, req.person.club_id]);
   res.json({ ok: true, design: design || 'brekkie' });
 }));
+/* how to join, shown on the shared agenda */
+const onlineOf = (raw) => { try { return JSON.parse(raw) || null; } catch { return null; } };
+app.put('/api/vpe/club/agenda-online', needPerson, needVpe, wrap(async (req, res) => {
+  const b = req.body || {}, out = {};
+  for (const [k, n] of [['slogan', 140], ['platform', 30], ['meeting_id', 40], ['passcode', 40], ['zone', 40], ['note', 140]]) out[k] = String(b[k] || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  for (const k of ['wechat', 'whatsapp']) out[k] = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(b[k] || '') && b[k].length < 400000 ? b[k] : '';
+  await q('update clubs set agenda_online=$1 where id=$2', [JSON.stringify(out), req.person.club_id]);
+  res.json({ ok: true });
+}));
 /* no sign-in: the dates, and one meeting's agenda as it is printed. No phone numbers leave here. */
 app.get('/api/public/agenda/:code', wrap(async (req, res) => {
-  const [c] = await q('select id, name, theme, tm_number, venue, agenda_design from clubs where agenda_code=$1', [req.params.code]);
+  const [c] = await q('select id, name, theme, tm_number, venue, agenda_design, agenda_online from clubs where agenda_code=$1', [req.params.code]);
   if (!c) return bad(res, 'Not found', 404);
   // every meeting still to come, and the last eight that have been
   const meetings = await q(`select id, number, ${DATE('date')} as date from meetings where club_id=$1 and (date >= current_date or id in (select id from meetings where club_id=$1 and date < current_date order by meetings.date desc limit 8)) order by meetings.date`, [c.id]);
@@ -844,7 +853,7 @@ app.get('/api/public/agenda/:code', wrap(async (req, res) => {
     const profile = ctx.profile || {};
     agenda = { ...planOf(ag, ctx), start: ag.start, ends: ag.ends, officers: (profile.officers || []).filter((o) => o.name).map((o) => ({ role: o.role, name: o.name })), region: profile.region || '' };
   }
-  res.json({ club: { name: c.name, number: c.tm_number || '', theme: c.theme || 'blue', venue: c.venue || '', design: c.agenda_design || 'brekkie' }, meetings, meeting: pick?.id || null, agenda });
+  res.json({ club: { name: c.name, number: c.tm_number || '', theme: c.theme || 'blue', venue: c.venue || '', online: onlineOf(c.agenda_online), design: c.agenda_design || 'brekkie' }, meetings, meeting: pick?.id || null, agenda });
 }));
 
 const MEETING_FIELDS = ['date', 'theme', 'theme_quote', 'theme_quote_by', 'word', 'pos', 'pron', 'meaning', 'example', 'synonyms', 'origin', 'attendance'];
