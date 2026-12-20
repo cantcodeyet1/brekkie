@@ -40,7 +40,11 @@ export default function PublicAgenda() {
   const { code } = useParams();
   const [query] = useSearchParams();
   const [picked, setPicked] = useState(query.get('meeting') || '');
-  const { data, error } = useApi(`/public/agenda/${code}${picked ? `?meeting=${picked}` : ''}`);
+  const { data: fresh, error } = useApi(`/public/agenda/${code}${picked ? `?meeting=${picked}` : ''}`);
+  // while another date is on its way the last agenda stays on screen, dimmed, so the page does not blink
+  const [kept, setKept] = useState(null);
+  useEffect(() => { if (fresh) setKept(fresh); }, [fresh]);
+  const data = fresh || kept, busy = !fresh && !!kept && !error;
   const [dark, setDark] = useState(() => { const v = keep('brekkie_agenda_dark'); return v ? v === '1' : !!window.matchMedia?.('(prefers-color-scheme: dark)').matches; });
   const [zone, setZone] = useState(() => keep('brekkie_agenda_zone') || mine());
   // ?print=1: the VPE asked for a PDF, so open the print window once the page is drawn
@@ -48,8 +52,15 @@ export default function PublicAgenda() {
   if (error) return <p className="pa-note">This agenda link is not working. Ask your club for the current one.</p>;
   if (!data) return <Loading />;
   const { club, meetings, agenda: a } = data;
+  const going = busy && meetings.find((m) => String(m.id) === String(picked));
+  const swap = (children) => (
+    <div className={'pa-swap' + (busy ? ' busy' : '')} aria-busy={busy}>
+      {busy && <p className="pa-wait" role="status"><i aria-hidden="true" />Loading {going ? fmtDate(going.date) : 'the agenda'}</p>}
+      <div className="pa-swap-in">{children}</div>
+    </div>
+  );
   if (club.design === 'speechaholic') {
-    const home = club.online?.zone || 'Asia/Shanghai', shown_ = zone || home, meet = meetings.find((m) => String(m.id) === String(picked || data.meeting));
+    const home = club.online?.zone || 'Asia/Shanghai', shown_ = zone || home, meet = meetings.find((m) => String(m.id) === String(data.meeting));
     const zonePicker = (
       <div className="ss-zone">
         <small>Display timezone</small>
@@ -67,7 +78,7 @@ export default function PublicAgenda() {
             </span>
           </nav>
         )}
-        {a ? <SpeechSheet club={club} agenda={a} number={meet?.number} dark={dark} zonePicker={zonePicker} shift={shiftBetween(home, shown_, meet?.date)} /> : <p className="pa-note">No meetings yet.</p>}
+        {a ? swap(<SpeechSheet club={club} agenda={a} number={meet?.number} dark={dark} zonePicker={zonePicker} shift={shiftBetween(home, shown_, meet?.date)} />) : <p className="pa-note">No meetings yet.</p>}
       </div>
     );
   }
@@ -79,7 +90,7 @@ export default function PublicAgenda() {
           {a && <Select className="pa-pick" label="Meeting date" value={picked || String(data.meeting)} onChange={setPicked} options={meetings.map((m) => ({ value: String(m.id), label: fmtDate(m.date) }))} />}
         </div>
       </header>
-      {!a ? <p className="pa-note">No meetings yet.</p> : (
+      {!a ? <p className="pa-note">No meetings yet.</p> : swap(
         <main className="pa-in pa-body">
           <section className="pa-card pa-top">
             <p className="pa-date">{a.date} · {shown(a.start)} to {shown(a.ends)}</p>

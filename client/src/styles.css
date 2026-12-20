@@ -3635,3 +3635,14 @@ html:has(.pa-ss.dark),body:has(.pa-ss.dark),body:has(.pa-ss.dark) #root{backgrou
 .ss.dark .ss-zone button *,.pa-ss.dark .pa-bar .pa-pick button *{color:#f2f2f2}
 }
 .ss-zone button{color:#2e1d1d;border:1px solid #ebe4e0}
+
+/* moving between meeting dates on the shared agenda */
+.pa-swap{position:relative}
+.pa-swap-in{transition:opacity .25s ease,filter .25s ease}
+.pa-swap.busy .pa-swap-in{opacity:.4;filter:saturate(.4);pointer-events:none}
+.pa-wait{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:30;display:flex;align-items:center;gap:10px;margin:0;padding:12px 18px;border-radius:99px;background:#fff;color:#1d1d1f;font:600 14px var(--head);box-shadow:0 10px 30px -10px rgba(0,0,0,.35);white-space:nowrap}
+.pa-wait i{width:16px;height:16px;border-radius:50%;border:2.5px solid rgba(120,19,39,.2);border-top-color:#781327;animation:pa-spin .7s linear infinite}
+.pa.dark .pa-wait{background:#1c1c1c;color:#f2f2f2}.pa.dark .pa-wait i{border-color:rgba(242,223,116,.25);border-top-color:#F2DF74}
+@keyframes pa-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pa-swap-in{transition:none}.pa-wait i{animation-duration:2s}}
+@media print{.pa-wait{display:none}}
