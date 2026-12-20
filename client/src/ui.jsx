@@ -58,6 +58,9 @@ export const Wordmark = ({ className = '' }) => <Link to="/start" className={'wm
 
 export function Shell({ nav, who, sub, tag, views, onSignOut, onAccount, noSide, bare, topNav, switcher, theme, children }) {
   const desk = useDesk();
+  // the side bar can be folded down to its icons; the choice is remembered on this device
+  const [mini, setMini] = useState(() => { try { return localStorage.getItem('brekkie_side') === 'mini'; } catch { return false; } });
+  const fold = () => setMini((v) => { try { localStorage.setItem('brekkie_side', v ? '' : 'mini'); } catch { /* storage blocked */ } return !v; });
   return (
     <ShellCtx.Provider value={{ nav, who, sub, onSignOut, onAccount, bare }}>
       <div className={'app' + (desk ? ' desk' : '') + (topNav ? ' topnav-app' : '')}>
@@ -74,18 +77,28 @@ export function Shell({ nav, who, sub, tag, views, onSignOut, onAccount, noSide,
         )}
         <div className="screen">
           {desk && !noSide && !topNav && (
-            <aside className={'side' + (isLight(theme) ? ' light' : '')} style={themeVars(theme)}>
-              <Wordmark />
-              {sub && (switcher || <div className="clubhead static"><b>{sub}</b></div>)}
+            <aside className={'side' + (isLight(theme) ? ' light' : '') + (mini ? ' mini' : '')} style={themeVars(theme)}>
+              <div className="side-top">
+                <Wordmark />
+                <button type="button" className="side-fold" onClick={fold} aria-expanded={!mini} aria-label={mini ? 'Open the side bar' : 'Collapse the side bar'} title={mini ? 'Open the side bar' : 'Collapse the side bar'}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d={mini ? 'M9 4v16M13.5 9.5L16 12l-2.5 2.5' : 'M9 4v16M16 9.5L13.5 12l2.5 2.5'} /></svg>
+                </button>
+              </div>
+              {sub && (
+                <div className="side-clubs">
+                  <div className="side-full">{switcher || <div className="clubhead static"><b>{sub}</b></div>}</div>
+                  <button type="button" className="side-club" onClick={fold} title={sub} aria-label={`${sub}. Open the side bar`}>{sub.trim()[0]}</button>
+                </div>
+              )}
               {nav.map((it, i) => it.label && !it.to
                 ? <div className="sl" key={i}>{it.label}</div>
-                : <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => (isActive ? 'on' : '')} style={{ textDecoration: 'none' }}>{it.icon}{it.label}</NavLink>)}
+                : <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => (isActive ? 'on' : '')} style={{ textDecoration: 'none' }} title={mini ? it.label : undefined}>{it.icon}<span className="side-l">{it.label}</span></NavLink>)}
               <div className="me">
                 {onAccount
                   ? <button type="button" className="me-id me-btn" onClick={onAccount} aria-label={`Your account, ${who}`}><Avatar name={who} size={38} tone="gold" /><span><b>{who}</b><small>{tag && <em className="role-tag">{tag}</em>}Your account</small></span></button>
                   : <div className="me-id"><Avatar name={who} size={38} tone="gold" /><span><b>{who}</b></span>{tag && <em className="role-tag">{tag}</em>}</div>}
-                {views?.length > 0 && <div className="me-views">{views.map((v) => <Link key={v.to} to={v.to}>{v.icon}{v.label}</Link>)}</div>}
-                {onSignOut && <button type="button" className="me-out" onClick={onSignOut}>{I.out}<span>Sign out</span></button>}
+                {views?.length > 0 && <div className="me-views">{views.map((v) => <Link key={v.to} to={v.to} title={mini ? v.label : undefined}>{v.icon}<span className="side-l">{v.label}</span></Link>)}</div>}
+                {onSignOut && <button type="button" className="me-out" onClick={onSignOut} title={mini ? 'Sign out' : undefined}>{I.out}<span className="side-l">Sign out</span></button>}
               </div>
             </aside>
           )}

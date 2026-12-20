@@ -52,6 +52,17 @@ export function pathFromCredentials(cred) {
 
 const val = (r, ...keys) => { for (const k of keys) if (r[k]) return r[k]; return ''; };
 
+/* paid up, going by the export: its "Paid Until" date has not passed and its status does not say otherwise.
+   A file without those columns says nothing either way, so nobody is left out. */
+export function isPaidUp(row, today = new Date()) {
+  const key = (re) => Object.keys(row).find((k) => re.test(k));
+  const status = String(row[key(/^status/i)] || '').trim();
+  if (/unpaid|not paid|lapsed|expired|inactive/i.test(status)) return false;
+  const until = String(row[key(/^paid (until|thru|through)/i)] || '').trim();
+  const d = until ? new Date(until) : null;
+  return !d || Number.isNaN(d.getTime()) || d >= new Date(today.getFullYear(), today.getMonth(), today.getDate());
+}
+
 /* the export's rows as people to import, each with a guessed path and levels finished that the VPE can correct */
 export function fromClubCentral(csv) {
   const out = [];
@@ -60,9 +71,11 @@ export function fromClubCentral(csv) {
     if (!name) continue;
     const credential = val(r, 'Credentials');
     const guess = pathFromCredentials(credential);
+    const paid = isPaidUp(r);
     out.push({
       key: val(r, 'Customer ID') || name,
-      on: true,
+      on: paid,
+      paid,
       name,
       email: val(r, 'Email', 'Secondary Email').toLowerCase(),
       phone: cleanPhone(val(r, 'Mobile Phone', 'Additional Phone', 'Home Phone')),

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, getToken, useApi } from '../api.js';
 import { fmtDate } from '../data.js';
-import { Btn, DatePick, ErrorMsg, I, Page, Select, confirmBox, promptBox, SkPage, useDebouncedSave, useDesk, useToast } from '../ui.jsx';
+import { Btn, DatePick, ErrorMsg, I, Page, Select, confirmBox, promptBox, SkPage, useDebouncedSave, useDesk, useToast, copyText } from '../ui.jsx';
 import { clock, maxMinutes, schedule, shown, toHhmm } from './agendaTimes.js';
+import SpeechSheet from './SpeechSheet.jsx';
 
 const OWNERS = ['SAA', 'Chairperson', 'TMOD', 'General Evaluator', 'Table Topics Master', 'Grammarian', 'Ah Counter', 'Timer'];
 const uid = (p) => `${p}-${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 2).toString(36)}`;
@@ -35,6 +36,27 @@ function Step({ value, onChange, min = 0, max = 180, unit = 'min', step = 1, lab
 const Grip = () => <svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true">{[3, 9, 15].map((y) => [3, 11].map((x) => <circle key={x + '-' + y} cx={x} cy={y} r="1.6" />))}</svg>;
 const Arrow = ({ up }) => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} /></svg>;
 
+/* the one link for the whole club: whoever has it picks a date and reads that agenda */
+function ShareLink({ data }) {
+  const toast = useToast();
+  if (!data) return null;
+  const url = `${window.location.origin}/a/${data.code}`;
+  return (
+    <div className="ag2-share">
+      <span>Shared link</span>
+      <a className="lnk" href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>
+      <Btn sm kind="ghost" onClick={async () => toast((await copyText(url)) ? 'Link copied' : 'Could not copy. Open it and copy the address.')}>{I.copy}Copy</Btn>
+    </div>
+  );
+}
+
+/* the Speechaholic sheet beside the editor: fetched again after every save */
+function SheetPreview({ code, meeting, version }) {
+  const [data, setData] = useState(null);
+  useEffect(() => { let on = true; api(`/public/agenda/${code}?meeting=${meeting}`).then((d) => on && setData(d)).catch(() => {}); return () => { on = false; }; }, [code, meeting, version]);
+  return <div className="ag2-prev ag2-sheet">{data?.agenda ? <SpeechSheet club={data.club} agenda={data.agenda} /> : <div className="ag2-wait">Preparing the preview…</div>}</div>;
+}
+
 export default function Agenda() {
   const { id } = useParams();
   const desk = useDesk();
@@ -50,6 +72,9 @@ export default function Agenda() {
   const [pin, setPin] = useState({});
   const [fits, setFits] = useState(true);
   const [preview, setPreview] = useState('');
+  const [version, setVersion] = useState(0);
+  const link = useApi('/vpe/agenda-link').data;
+  const sheet = link?.design === 'speechaholic';
   const [drag, setDrag] = useState(null);
   const metaTimer = useRef(), rows = useRef({}), agRef = useRef(null), loaded = useRef(false);
   const touched = useRef({});   // the speech fields the VPE changed by hand: only those are saved, so a page opened before the roster changed cannot overwrite it
@@ -61,6 +86,7 @@ export default function Agenda() {
   const ownerOptions = useMemo(() => [...OWNERS.map((o) => ({ value: o, label: o })), ...names.map((n) => ({ value: n, label: n }))], [names]);
 
   const refreshPreview = useCallback(async () => {
+    setVersion((v) => v + 1);
     try {
       const res = await fetch(`/api/vpe/meetings/${id}/agenda.pdf?inline=1&t=${Date.now()}`, { headers: { 'x-token': getToken() } });
       if (!res.ok) throw new Error();
@@ -143,6 +169,9 @@ export default function Agenda() {
   };
   const clearStandard = async () => { try { await api('/vpe/agenda-standard', { method: 'DELETE' }); toast('Back to the built-in layout for new agendas'); reload(); } catch (e) { toast(e.message); } };
 
+  /* a new row right under another one: a blank, or a copy of it */
+  const insertAfter = (i, b) => setAg((a) => { const blocks = [...a.blocks]; blocks.splice(i + 1, 0, b); return schedule({ ...a, blocks }); });
+
   const inOrder = new Set(ag.blocks.map((b) => b.id));
   const back = data.catalog.filter((c) => !inOrder.has(c.id));
   const pinned = ag.blocks.some((b) => b.at);
@@ -181,6 +210,10 @@ export default function Agenda() {
             <Who value={b.owner} onChange={(v) => setBlock(b.id, { owner: v })} />
             {b.at || pin[b.id] ? <span className="ag2-fixed"><TimeBox value={b.at || b.time} onChange={(v) => setBlock(b.id, { at: v })} label="Fixed start time" /></span> : null}
             {b.topic !== undefined && <input className="inp ag2-note" value={b.topic} placeholder="Topic or note under the title" aria-label="Topic" onChange={(e) => setBlock(b.id, { topic: e.target.value })} />}
+            <span className="ag2-more-row">
+              <button type="button" onClick={() => insertAfter(i, { id: uid('custom'), type: 'item', title: '', min: 5, owner: '' })}>{I.plus}Row below</button>
+              {b.type === 'item' && <button type="button" onClick={() => { const { at, ...copy } = b; insertAfter(i, { ...copy, id: uid('copy') }); }}>{I.copy}Duplicate</button>}
+            </span>
           </div>
         )}
         {rp && (
@@ -241,6 +274,9 @@ export default function Agenda() {
         <ol className="ag2-list">{ag.blocks.map(row)}</ol>
         <div className="ag2-add">
           <span>Add</span>
+          <Select sm className="ag2-preset" label="Add a session" value="" placeholder="A session…" searchable
+            options={(data.presets || []).map((p) => ({ value: p.title, label: `${p.title} · ${p.min} min` }))}
+            onChange={(title) => addBlock({ ...data.presets.find((p) => p.title === title), id: uid('preset') })} />
           {data.extras.map((x) => <button type="button" key={x.kind} onClick={() => addBlock({ ...x.block, id: uid(x.kind) })}>{I.plus}{x.label}</button>)}
           {back.map((c) => <button type="button" key={c.id} onClick={() => addBlock({ ...c })}>{I.plus}{c.type === 'speeches' ? 'Prepared speeches' : c.title}</button>)}
         </div>
@@ -270,7 +306,7 @@ export default function Agenda() {
     </div>
   );
 
-  const prev = (
+  const prev = sheet ? <SheetPreview code={link.code} meeting={id} version={version} /> : (
     <div className="ag2-prev">
       {preview ? <iframe title="Agenda preview" src={`${preview}#toolbar=0&navpanes=0&view=FitH`} /> : <div className="ag2-wait">Preparing the preview…</div>}
     </div>
@@ -279,6 +315,7 @@ export default function Agenda() {
   return (
     <Page title="Roster" wide full back={`/v/meetings/${id}`}>
       <div className="rpage ag2">
+        <ShareLink data={link} />
         <div className="rhead">
           <div>
             <p className="reyebrow">Meeting {mt.number} · {fmtDate(mt.date)}</p>
@@ -287,12 +324,14 @@ export default function Agenda() {
           </div>
           <div className="ag2-dl">
             <span className="saving">{save}</span>
+            {sheet ? <a className="btn ag2-print" href={`/a/${link.code}?meeting=${id}&print=1`} target="_blank" rel="noreferrer">{I.dl} Print / PDF</a> : <>
             <Btn kind="ghost" onClick={() => download('docx')} disabled={!!busy}>{busy === 'docx' ? 'Preparing…' : 'Word'}</Btn>
             <Btn onClick={() => download('pdf')} disabled={!!busy}>{I.dl} {busy === 'pdf' ? 'Preparing…' : 'Download PDF'}</Btn>
+            </>}
           </div>
         </div>
         {desk ? (
-          <div className="ag2-cols">{plan}{prev}</div>
+          <div className={'ag2-cols' + (sheet ? ' wide' : '')}>{plan}{prev}</div>
         ) : (
           <>
             <div className="ag2-tabs"><div className="seg" role="tablist">{[['plan', 'Plan'], ['preview', 'Preview']].map(([v, l]) => <button type="button" key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>{l}</button>)}</div></div>

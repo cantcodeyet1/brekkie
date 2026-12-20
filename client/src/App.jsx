@@ -5,6 +5,7 @@ import AuthFrame from './pages/AuthFrame.jsx';
 import { I, Loading, Shell } from './ui.jsx';
 import { EvaluationDetail, Evaluations, FuncHistory, Given, MEMBER_NAV, MeetingDetail, Meetings, MemberHome, Room } from './pages/Member.jsx';
 import Feedback from './pages/Feedback.jsx';
+import PublicAgenda from './pages/PublicAgenda.jsx';
 import RoleApp from './pages/Role.jsx';
 import Agenda from './pages/Agenda.jsx';
 import { ReceivedPage, SubmissionPage, VPE_NAV, VpeMeeting, VpePeople, VpePerson } from './pages/Vpe.jsx';
@@ -31,6 +32,7 @@ export default function App() {
       <Route path="/r/:token" element={<RoleApp />} />
       <Route path="/admin/*" element={<Admin />} />
       <Route path="/f/:code" element={<Feedback />} />
+      <Route path="/a/:code" element={<PublicAgenda />} />
       <Route path="/m/*" element={<MemberArea />} />
       <Route path="/v/*" element={<VpeArea />} />
       <Route path="*" element={<Navigate to="/" replace />} />

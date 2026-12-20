@@ -21,6 +21,7 @@ export default function Club() {
   const [err, setErr] = useState('');
   const [num, setNum] = useState(1);
   const ppl = useApi('/vpe/people');
+  const look = useApi('/vpe/agenda-link');
   const sess = useApi('/session');
   const [bulk, setBulk] = useState(false);
   const [agenda, setAgenda] = useState(undefined);
@@ -118,6 +119,10 @@ export default function Club() {
                   <button type="button" className="lnk" onClick={removeTemplate}>Stop using this file</button>
                 </div>
               )}
+              <div className="seg ss-seg" role="radiogroup" aria-label="Agenda design">
+                {[['brekkie', 'Brekkie design'], ['speechaholic', 'Speechaholic design']].map(([v, l]) => <button type="button" key={v} role="radio" aria-checked={look.data?.design === v} className={look.data?.design === v ? 'on' : ''}
+                  onClick={async () => { try { await api('/vpe/club/agenda-design', { method: 'PUT', body: { design: v } }); look.reload(); toast(l); } catch (e) { toast(e.message); } }}>{l}</button>)}
+              </div>
               <AgendaTemplate value={agenda || null} onChange={setAgenda} number={tm} members={ppl.data || []} />
               {(agenda || data.club.agenda_profile) && <div className="cl-btns"><Btn onClick={saveAgenda} disabled={busy === 'agenda'}>{busy === 'agenda' ? 'Saving…' : agenda ? 'Save agenda details' : 'Use the standard page'}</Btn></div>}
             </div>

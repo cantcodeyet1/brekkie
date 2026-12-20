@@ -7,6 +7,7 @@ import { CARDTXT, CRIT, FEEDBACK_ROLES, GE_SECTIONS, LEVELN, cap, cardOf, evalFo
 import PathCard from './PathCard.jsx';
 import RosterImport, { PathDone } from './RosterImport.jsx';
 import { toMembers } from '../roster.js';
+import { parseAwards } from '../awards.js';
 import { Btn, Chip, DatePick, ErrorMsg, Foot, GBadge, I, Lines, SkPage, SkRows, Meter, Modal, Page, PersonSelect, ProjectPicker, Select, Seg, Avatar, confirmBox, copyText, useDesk, useToast } from '../ui.jsx';
 
 export const VPE_NAV = [
@@ -703,6 +704,7 @@ export function VpePeople() {
   const [qy, setQy] = useState('');
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [awarding, setAwarding] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [inv, setInv] = useState(null);
   const sess = useApi('/session');
@@ -754,7 +756,7 @@ export function VpePeople() {
           <h1 className="rtitle">Members</h1>
           <p className="rsub">Open anyone to see what they have delivered and the feedback they have given.</p>
         </div>
-        <div className="rh-act"><Btn kind="ghost" onClick={() => setImporting(true)}>{I.dl} Import roster</Btn><Btn onClick={() => setAdding(true)}>{I.plus} Add member</Btn></div>
+        <div className="rh-act"><Btn kind="ghost" onClick={() => setImporting(true)}>{I.dl} Import roster</Btn><Btn kind="ghost" onClick={() => setAwarding(true)}>{I.plus} Add awards</Btn><Btn onClick={() => setAdding(true)}>{I.plus} Add member</Btn></div>
       </div>
 
       <div className="pp-card">
@@ -784,6 +786,7 @@ export function VpePeople() {
       )}
       </div>
       {inv && <InviteModal person={inv} mode="invite" club={sess.data?.club || 'our club'} onClose={() => setInv(null)} onDone={reload} />}
+      {awarding && <AwardsModal onClose={() => setAwarding(false)} onDone={(n) => { setAwarding(false); toast(n); reload(); }} />}
       {importing && <ImportModal onClose={() => setImporting(false)} onDone={(n) => { setImporting(false); toast(n); reload(); }} />}
       {adding && <AddPerson onClose={() => setAdding(false)} onInvite={(p) => { setAdding(false); setTab('members'); setInv(p); reload(); }} onDone={(p) => { setAdding(false); toast(`${p.name} added`); setTab(p.kind === 'guest' ? 'guests' : 'members'); reload(); }} />}
       </div>
@@ -810,6 +813,33 @@ function ImportModal({ onClose, onDone }) {
       <RosterImport rows={rows} onRows={setRows} matchExisting />
       {err && <p className="err">{err}</p>}
       <div className="row-btns"><Btn kind="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={go} disabled={busy || !rows.some((r) => r.on)}>{busy ? 'Importing…' : `Import ${rows.filter((r) => r.on).length || ''}`.trim()}</Btn></div>
+    </Modal>
+  );
+}
+
+/* awards earned before Brekkie, or outside it, typed or pasted in with their dates */
+function AwardsModal({ onClose, onDone }) {
+  const [text, setText] = useState('');
+  const [left, setLeft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const rows = parseAwards(text), good = rows.filter((r) => r.ok), bad = rows.filter((r) => !r.ok);
+  const go = async () => {
+    setBusy(true); setErr('');
+    try {
+      const r = await api('/vpe/awards', { method: 'POST', body: { awards: good } });
+      if (!r.skipped.length) return onDone(`${r.added.length} ${r.added.length === 1 ? 'award' : 'awards'} added`);
+      setLeft(r); setBusy(false);
+    } catch (e) { setErr(e.message); setBusy(false); }
+  };
+  return (
+    <Modal title="Add awards" onClose={onClose} wide>
+      <p style={{ color: 'var(--mute)', fontSize: 14.5, margin: '6px 0 12px' }}>One award to a line: name, path code and level, date (month/day/year). Names must match your roster.</p>
+      <textarea className="inp" rows={8} value={text} onChange={(e) => { setText(e.target.value); setLeft(null); }} placeholder={'Ann Lee, PM1, 09/28/2026'} aria-label="Awards" />
+      {bad.length > 0 && <p className="err">Not understood: {bad.map((r) => r.line).join('; ')}</p>}
+      {left && <p className="ri-note">{left.added.length} added. Left out: {left.skipped.join('; ')}.</p>}
+      {err && <p className="err">{err}</p>}
+      <div className="row-btns"><Btn kind="ghost" onClick={left ? () => onDone(`${left.added.length} added`) : onClose}>{left ? 'Done' : 'Cancel'}</Btn><Btn onClick={go} disabled={busy || !good.length}>{busy ? 'Adding…' : `Add ${good.length || ''}`.trim()}</Btn></div>
     </Modal>
   );
 }

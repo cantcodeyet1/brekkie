@@ -11,7 +11,7 @@ import { seedIfEmpty } from './seed.js';
 import { loadHist, progressFor, summary } from './progress.js';
 import { readAgendaTemplate } from './agendaRead.js';
 import { checkDocx, fillDocx } from './agendaDocx.js';
-import { EXTRAS, STD_BLOCKS, buildDocx, defaultAgenda, diffAgenda, loadContext, mergeAgenda, pickConfig } from './agenda.js';
+import { EXTRAS, STD_BLOCKS, buildDocx, defaultAgenda, diffAgenda, loadContext, mergeAgenda, pickConfig, PRESETS, planOf } from './agenda.js';
 import { agendaFits, renderAgendaPdf } from './agendaPdf.js';
 import { buildRoleReport, hasOfficialReport } from './roleReport.js';
 import { EVAL_FORMS, fillEvalForm, formFile } from './evalForm.js';
@@ -785,6 +785,38 @@ app.post('/api/vpe/meetings/:id/reset-feedback', needPerson, needVpe, wrap(async
   res.json({ ok: true, number: m.number, sheets });
 }));
 
+/* ───────── the club's one shared agenda link ───────── */
+app.get('/api/vpe/agenda-link', needPerson, needVpe, wrap(async (req, res) => {
+  await q('update clubs set agenda_code=$1 where id=$2 and agenda_code is null', [token().slice(0, 10), req.person.club_id]);
+  const [c] = await q('select agenda_code, agenda_design from clubs where id=$1', [req.person.club_id]);
+  res.json({ code: c.agenda_code, design: c.agenda_design || 'brekkie' });
+}));
+app.put('/api/vpe/club/agenda-design', needPerson, needVpe, wrap(async (req, res) => {
+  const design = req.body?.design === 'speechaholic' ? 'speechaholic' : null;
+  await q('update clubs set agenda_design=$1 where id=$2', [design, req.person.club_id]);
+  res.json({ ok: true, design: design || 'brekkie' });
+}));
+/* no sign-in: the dates, and one meeting's agenda as it is printed. No phone numbers leave here. */
+app.get('/api/public/agenda/:code', wrap(async (req, res) => {
+  const [c] = await q('select id, name, theme, tm_number, venue, agenda_design from clubs where agenda_code=$1', [req.params.code]);
+  if (!c) return bad(res, 'Not found', 404);
+  // every meeting still to come, and the last eight that have been
+  const meetings = await q(`select id, number, ${DATE('date')} as date from meetings where club_id=$1 and (date >= current_date or id in (select id from meetings where club_id=$1 and date < current_date order by meetings.date desc limit 8)) order by meetings.date`, [c.id]);
+  const today = new Date().toISOString().slice(0, 10);
+  let pick = req.query.meeting ? meetings.find((m) => String(m.id) === String(req.query.meeting)) : meetings.find((m) => m.date >= today) || meetings.at(-1);
+  // a named meeting outside that list (an old one the VPE is looking at) still opens, as long as it is this club's
+  if (req.query.meeting && !pick) pick = (await q(`select id, number, ${DATE('date')} as date from meetings where club_id=$1 and id::text=$2`, [c.id, String(req.query.meeting)]))[0];
+  if (req.query.meeting && !pick) return bad(res, 'Not found', 404);
+  let agenda = null;
+  if (pick) {
+    const ctx = await loadContext(pick.id, c.id);
+    const ag = mergeAgenda(defaultAgenda(ctx, ctx.m.agenda?.start), ctx.m.agenda || {});
+    const profile = ctx.profile || {};
+    agenda = { ...planOf(ag, ctx), start: ag.start, ends: ag.ends, officers: (profile.officers || []).filter((o) => o.name).map((o) => ({ role: o.role, name: o.name })), region: profile.region || '' };
+  }
+  res.json({ club: { name: c.name, number: c.tm_number || '', theme: c.theme || 'blue', venue: c.venue || '', design: c.agenda_design || 'brekkie' }, meetings, meeting: pick?.id || null, agenda });
+}));
+
 const MEETING_FIELDS = ['date', 'theme', 'theme_quote', 'theme_quote_by', 'word', 'pos', 'pron', 'meaning', 'example', 'synonyms', 'origin', 'attendance'];
 app.patch('/api/vpe/meetings/:id', needPerson, needVpe, wrap(async (req, res) => {
   const sets = [], vals = [];
@@ -902,7 +934,7 @@ async function agendaFor(req, res, startOverride) {
 const agendaBody = async (a) => ({
   meeting: { id: a.ctx.m.id, number: a.ctx.m.number, date: a.ctx.m.date, theme: a.ctx.m.theme, theme_quote: a.ctx.m.theme_quote, theme_quote_by: a.ctx.m.theme_quote_by, word: a.ctx.m.word },
   agenda: a.merged, overrides: Object.fromEntries(Object.entries(a.ctx.m.agenda?.speeches || {}).map(([k, v]) => [k, Object.keys(v)])), edited: Object.keys(a.ctx.m.agenda || {}).length > 0, standard: Object.keys(a.ctx.standard || {}).length > 0,
-  extras: EXTRAS, catalog: STD_BLOCKS, fits: await agendaFits(a.merged, a.ctx),
+  extras: EXTRAS, presets: PRESETS, catalog: STD_BLOCKS, fits: await agendaFits(a.merged, a.ctx),
 });
 app.get('/api/vpe/meetings/:id/agenda', needPerson, needVpe, wrap(async (req, res) => {
   const a = await agendaFor(req, res); if (!a) return;
@@ -1411,7 +1443,10 @@ app.get('/api/vpe/dashboard', needPerson, needVpe, wrap(async (req, res) => {
   const plans = await planRows(club, 'and s.date >= current_date and not s.done');
   const progs = await Promise.all(people.map((p) => pathProgress(p)));
   const members = people.map((p, i) => ({ id: p.id, name: p.name, path: progs[i].path, current: progs[i].current, ...(progs[i].path ? forecastMember(progs[i], { year, today }) : { levels: {} }) }));
-  const goals = goalsFrom(members.filter((m) => m.path), year);
+  // an award on a path the member is no longer working on still counts towards the club's goals
+  const other = await q(`select l.person_id, l.level, ${DATE('l.done_on')} as date, p.name from member_levels l join people p on p.id=l.person_id
+    where p.club_id=$1 and p.kind='member' and p.status='active' and l.path is distinct from p.path_name and l.done_on >= $2::date and l.done_on <= $3::date`, [club, year.start, year.end]);
+  const goals = goalsFrom([...members.filter((m) => m.path), ...other.map((o) => ({ id: o.person_id, name: o.name, levels: { [o.level]: { state: 'done', date: o.date } } }))], year);
   const upcoming = [
     ...roles.map((r) => ({ kind: 'club', person_id: r.person_id, person: people.find((p) => p.id === r.person_id)?.name, project: r.project, title: r.speech_title, date: r.date, venue: '', meeting: r.number })),
     ...plans.map((s) => ({ kind: 'plan', id: s.id, person_id: s.person_id, person: s.person, project: s.project, title: s.title, date: s.date, venue: s.venue })),
@@ -1590,6 +1625,25 @@ app.post('/api/vpe/people/import', needPerson, needVpe, wrap(async (req, res) =>
     if (r.skipped) skipped.push(`${r.name || 'A row'}: ${r.skipped}`); else r.made ? added++ : updated++;
   }
   res.json({ added, updated, skipped });
+}));
+/* awards already earned, each with its own date, for members who are on the roster. Anyone else is left out.
+   The level counts on the date given; the levels under it on that path count as finished earlier. */
+app.post('/api/vpe/awards', needPerson, needVpe, wrap(async (req, res) => {
+  const added = [], skipped = [];
+  for (const a of (Array.isArray(req.body.awards) ? req.body.awards : []).slice(0, 200)) {
+    const name = String(a?.name || '').trim().replace(/\s+/g, ' '), path = String(a?.path || ''), level = Number(a?.level), date = String(a?.date || '');
+    const label = `${name || 'A line'}${level ? ` level ${level}` : ''}`;
+    if (!name || !(level >= 1 && level <= PATH_LEVELS) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) { skipped.push(`${label}: not understood`); continue; }
+    if (!(await q('select 1 as x from path_projects where path=$1 limit 1', [path])).length) { skipped.push(`${label}: unknown path`); continue; }
+    const [p] = await q(`select id, path_name, path_level from people where club_id=$1 and lower(name)=lower($2) and kind='member' and status='active'`, [req.person.club_id, name]);
+    if (!p) { skipped.push(`${label}: not on the roster`); continue; }
+    for (let l = 1; l < level; l++) await q('insert into member_levels(person_id, path, level, done_on) values ($1,$2,$3,null) on conflict do nothing', [p.id, path, l]);
+    await q('insert into member_levels(person_id, path, level, done_on) values ($1,$2,$3,$4::date) on conflict (person_id, path, level) do update set done_on=excluded.done_on', [p.id, path, level, date]);
+    const next = Math.min(PATH_LEVELS, level + 1);
+    if (!p.path_name || (p.path_name === path && (p.path_level || 1) < next)) await q('update people set path_name=$1, path_level=$2 where id=$3', [path, next, p.id]);
+    added.push(label);
+  }
+  res.json({ added, skipped });
 }));
 app.patch('/api/vpe/people/:id', needPerson, needVpe, wrap(async (req, res) => {
   const [p] = await q('select * from people where id=$1 and club_id=$2', [req.params.id, req.person.club_id]);

@@ -35,6 +35,13 @@ export const EXTRAS = [
   { kind: 'break', label: 'Break', block: { type: 'item', title: 'Break', min: 5, owner: '' } },
   { kind: 'custom', label: 'Your own item', block: { type: 'item', title: '', min: 5, owner: '' } },
 ];
+/** ready-made sessions to drop into the order; each becomes an ordinary item the VPE can retitle and retime */
+export const PRESETS = [
+  ['Opening Remarks', 3, 'Chairperson'], ['Joke Master', 3, ''], ['Word of the Day', 2, 'Grammarian'], ['Introduction of the Timer', 2, 'Timer'],
+  ['Introduction of the Grammarian', 2, 'Grammarian'], ['Introduction of the Ah Counter', 2, 'Ah Counter'], ['Workshop', 20, ''], ['Keynote Speech', 20, ''],
+  ['Book Club Discussion', 20, ''], ['Break and Networking', 10, ''], ['Table Topics Evaluation', 5, ''], ['General Evaluation', 5, 'General Evaluator'],
+  ['Ballot Collection', 2, 'SAA'], ['Closing and Awards', 5, 'Chairperson'],
+].map(([title, min, owner]) => ({ type: 'item', title, min, owner }));
 const REPORTS = [['Grammarian', 3], ['Ah Counter', 1], ['Timer', 1], ['General Evaluator', 3]];
 const TYPES = new Set(['item', 'speeches', 'reports']);
 const DEFAULTS = { start: '1800', buffer: 3, gap: 1, chair: '', end: '' };

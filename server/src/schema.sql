@@ -394,6 +394,10 @@ alter table people add column if not exists link_key text;
 create index if not exists people_link_key on people(link_key) where link_key is not null;
 -- the colour of the club's side bar (a key from client/src/themes.js); null is Brekkie's blue
 alter table clubs add column if not exists theme text;
+-- the one link a club shares for its agendas on the web (/a/<code>); made when the VPE first opens an agenda page
+alter table clubs add column if not exists agenda_code text;
+-- which look the club's agenda has on screen: null is Brekkie's, 'speechaholic' the Speechaholic sheet
+alter table clubs add column if not exists agenda_design text;
 -- meetings still to come that were left with gaps (Speaker 1, 3, 4) by an earlier removal are numbered 1, 2, 3 again
 update meeting_roles r set label = x.label
   from (select mr.id, (case mr.role_key when 'speaker' then 'Speaker ' else 'Speech Evaluator ' end) || row_number() over (partition by mr.meeting_id, mr.role_key order by mr.position, mr.id) as label

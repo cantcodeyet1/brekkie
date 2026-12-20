@@ -72,6 +72,7 @@ export default function RosterImport({ rows, onRows, matchExisting = false }) {
   const set = (i, patch) => onRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const chosen = rows.filter((r) => r.on).length;
   const adding = rows.filter((r) => r.on && !r.match).length, updating = rows.filter((r) => r.on && r.match).length;
+  const unpaid = rows.filter((r) => r.paid === false).length;
   const unsure = rows.filter((r) => r.on && r.enrolled && !r.path_name).length;
   return (
     <div className="ri">
@@ -92,20 +93,21 @@ export default function RosterImport({ rows, onRows, matchExisting = false }) {
             </span>
             <button type="button" className="lnk" onClick={() => { onRows([]); setName(''); }}>Choose a different file</button>
           </div>
+          {unpaid > 0 && <p className="ri-note">{unpaid} {unpaid === 1 ? 'person is' : 'people are'} not paid up and will not be imported.</p>}
           {unsure > 0 && <p className="ri-note">{unsure} {unsure === 1 ? 'member is' : 'members are'} on Pathways but the file does not say which path. Pick it, or leave it and set it later.</p>}
           <ul className="ri-list">
             {rows.map((r, i) => (
               <li key={r.key + i} className={r.on ? '' : 'off'}>
                 <label className="ri-who">
-                  <input type="checkbox" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} />
+                  <input type="checkbox" checked={r.on} disabled={r.paid === false} onChange={(e) => set(i, { on: e.target.checked })} />
                   <span className="ri-t">
-                    <b>{r.name}{r.match && <i className="ri-chip in">In Brekkie</i>}</b>
+                    <b>{r.name}{r.match && <i className="ri-chip in">In Brekkie</i>}{r.paid === false && <i className="ri-chip">Not paid up</i>}</b>
                     <small>{r.match
                       ? `Now: ${r.match.path_name ? `${r.match.path_name}, Level ${Math.min(5, (r.match.path_level || 1))}` : 'no path set'}`
                       : [r.position, r.phone || 'No phone', r.credential && `Credentials ${r.credential}`].filter(Boolean).join(' · ')}</small>
                   </span>
                 </label>
-                {r.match && !r.on && <button type="button" className="ri-upbtn" onClick={() => set(i, { on: true })}>Update details</button>}
+                {r.match && !r.on && r.paid !== false && <button type="button" className="ri-upbtn" onClick={() => set(i, { on: true })}>Update details</button>}
                 {r.on && <PathDone path={r.path_name} done={r.levels_done} thisYear={r.levels_this_year} onChange={(p) => set(i, p)} />}
               </li>
             ))}
