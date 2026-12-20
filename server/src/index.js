@@ -174,6 +174,14 @@ async function setLevelsDone(run, personId, path, done, thisYear) {
   }
   await run('update people set path_name=$1, path_level=$2 where id=$3', [path, Math.min(PATH_LEVELS, n + 1), personId]);
 }
+/* one earned level with its date. The levels under it on that path count as finished earlier. */
+async function addAward(run, personId, path, level, date) {
+  for (let l = 1; l < level; l++) await run('insert into member_levels(person_id, path, level, done_on) values ($1,$2,$3,null) on conflict do nothing', [personId, path, l]);
+  await run('insert into member_levels(person_id, path, level, done_on) values ($1,$2,$3,$4::date) on conflict (person_id, path, level) do update set done_on=excluded.done_on', [personId, path, level, date]);
+  const next = Math.min(PATH_LEVELS, level + 1);
+  await run('update people set path_name=$1, path_level=$2 where id=$3 and (path_name is null or (path_name=$1 and coalesce(path_level,1) < $2))', [path, next, personId]);
+}
+const goodAward = async (run, a) => Number(a?.level) >= 1 && Number(a.level) <= PATH_LEVELS && /^\d{4}-\d{2}-\d{2}$/.test(String(a.date)) && !Number.isNaN(Date.parse(a.date)) && !!(await run('select 1 as x from path_projects where path=$1 limit 1', [String(a.path || '')])).length;
 async function upsertMember(run, clubId, m) {
   const name = String(m.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
   if (name.length < 2) return { skipped: 'no name' };
@@ -186,6 +194,9 @@ async function upsertMember(run, clubId, m) {
   else { [p] = await run(`insert into people(club_id,name,email,kind,status,token,created_via,credential,phone) values ($1,$2,$3,'member','active',$4,'vpe',$5,$6) returning *`, [clubId, name, email || null, token(), cred, phone]); made = true; if (cred) await run('update people set credential_manual=$2 where id=$1', [p.id, !isPathCode(cred) && cred !== 'TM']); }
   const path = String(m.path_name || '').trim();
   if (path && (await run('select 1 as x from path_projects where path=$1 limit 1', [path])).length) await setLevelsDone(run, p.id, path, m.levels_done, m.levels_this_year);
+  // the Toastmasters member number: the achievements report sometimes gives only that
+  const no = cleanNum(m.member_no).slice(0, 12); if (no) await run('update people set member_no=$1 where id=$2', [no, p.id]);
+  for (const a of (Array.isArray(m.awards) ? m.awards : []).slice(0, 30)) if (await goodAward(run, a)) await addAward(run, p.id, String(a.path), Number(a.level), a.date);
   return { id: p.id, name: p.name, made };
 }
 
@@ -1580,7 +1591,7 @@ app.post('/api/vpe/people/:id/projects', needPerson, needVpe, wrap(async (req, r
 app.get('/api/vpe/people', needPerson, needVpe, wrap(async (req, res) => {
   const club = req.person.club_id;
   await syncCredentials(club);
-  const people = await q(`select id,name,email,credential,credential_manual,path_name,path_level,join_requested_at,kind,status,is_vpe,committee,is_tm,case when kind='guest' then token end as token,phone,(password_hash is not null) as has_pw,invited_at,last_login_at,created_via,${DATE('temp_until')} as temp_until, ${DATE('created_at')} as added from people where club_id=$1 order by name`, [club]);
+  const people = await q(`select id,name,member_no,email,credential,credential_manual,path_name,path_level,join_requested_at,kind,status,is_vpe,committee,is_tm,case when kind='guest' then token end as token,phone,(password_hash is not null) as has_pw,invited_at,last_login_at,created_via,${DATE('temp_until')} as temp_until, ${DATE('created_at')} as added from people where club_id=$1 order by name`, [club]);
   // plain counts that can be checked by hand
   const counts = async (sql) => Object.fromEntries((await q(sql, [club])).map((r) => [r.pid, r.n]));
   const speeches = await counts(`select e.speaker_id as pid, count(*)::int as n from evaluations e join meetings m on m.id=e.meeting_id where m.club_id=$1 group by e.speaker_id`);
@@ -1637,10 +1648,7 @@ app.post('/api/vpe/awards', needPerson, needVpe, wrap(async (req, res) => {
     if (!(await q('select 1 as x from path_projects where path=$1 limit 1', [path])).length) { skipped.push(`${label}: unknown path`); continue; }
     const [p] = await q(`select id, path_name, path_level from people where club_id=$1 and lower(name)=lower($2) and kind='member' and status='active'`, [req.person.club_id, name]);
     if (!p) { skipped.push(`${label}: not on the roster`); continue; }
-    for (let l = 1; l < level; l++) await q('insert into member_levels(person_id, path, level, done_on) values ($1,$2,$3,null) on conflict do nothing', [p.id, path, l]);
-    await q('insert into member_levels(person_id, path, level, done_on) values ($1,$2,$3,$4::date) on conflict (person_id, path, level) do update set done_on=excluded.done_on', [p.id, path, level, date]);
-    const next = Math.min(PATH_LEVELS, level + 1);
-    if (!p.path_name || (p.path_name === path && (p.path_level || 1) < next)) await q('update people set path_name=$1, path_level=$2 where id=$3', [path, next, p.id]);
+    await addAward(q, p.id, path, level, date);
     added.push(label);
   }
   res.json({ added, skipped });

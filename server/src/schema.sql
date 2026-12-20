@@ -403,3 +403,5 @@ update meeting_roles r set label = x.label
   from (select mr.id, (case mr.role_key when 'speaker' then 'Speaker ' else 'Speech Evaluator ' end) || row_number() over (partition by mr.meeting_id, mr.role_key order by mr.position, mr.id) as label
           from meeting_roles mr join meetings m on m.id = mr.meeting_id where mr.role_key in ('speaker','evaluator') and m.date >= current_date) x
  where r.id = x.id and r.label <> x.label and r.label ~ '^(Speaker|Speech Evaluator) [0-9]+$';
+
+alter table people add column if not exists member_no text;

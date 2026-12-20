@@ -4,6 +4,8 @@ import { api, setToken } from '../api.js';
 import { PwPair, pwGood } from './Landing.jsx';
 import { HeroText } from './AuthFrame.jsx';
 import RosterImport from './RosterImport.jsx';
+import AwardsImport from './AwardsImport.jsx';
+import { withAwards } from '../achievements.js';
 import { toMembers } from '../roster.js';
 import { Btn, DatePick, I, Select, Seg, Wordmark, copyText, useToast } from '../ui.jsx';
 
@@ -59,7 +61,7 @@ export function PatternFields({ value: p, onChange }) {
 export const newPattern = () => ({ day: 5, mode: 'monthly', weeks: [2, 4], time: '18:00', place: '', start: firstOn(5) });
 
 /* ───────── the wizard ───────── */
-const STEPS = ['You', 'Your club', 'When you meet', 'First meeting', 'Your members'];
+const STEPS = ['You', 'Your club', 'When you meet', 'First meeting', 'Your members', 'Awards'];
 
 export default function Wizard() {
   const nav = useNavigate();
@@ -77,6 +79,7 @@ export default function Wizard() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
   const [roster, setRoster] = useState([]);
+  const [awards, setAwards] = useState([]);
 
   const preview = useMemo(() => datesFor(pat, pat.start, 6), [pat]);
   const startOk = !!pat.start && datesFor(pat, pat.start, 1)[0] === pat.start;
@@ -87,12 +90,13 @@ export default function Wizard() {
     pat.day != null && (pat.mode !== 'monthly' || pat.weeks.length > 0),
     startOk && num >= 1,
     true,
+    true,
   ];
   const next = () => { setErr(''); if (!can[step]) return; if (step === 2) setPat((p) => ({ ...p, start: firstMatch(p) })); setStep(step + 1); };
   const create = async () => {
     setBusy(true); setErr('');
     try {
-      const r = await api('/clubs', { method: 'POST', body: { another, name: me.name, email: me.email, password: me.password, club: { name: club, number: tmNum, pattern: pat, firstNumber: num, agenda: (found?.region ? { profile: { region: found.region, mission: '', officers: [] }, blocks: [], start: '' } : undefined) }, members: toMembers(roster) } });
+      const r = await api('/clubs', { method: 'POST', body: { another, name: me.name, email: me.email, password: me.password, club: { name: club, number: tmNum, pattern: pat, firstNumber: num, agenda: (found?.region ? { profile: { region: found.region, mission: '', officers: [] }, blocks: [], start: '' } : undefined) }, members: toMembers(withAwards(roster, awards)) } });
       setToken(r.token); setDone(r);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
@@ -178,6 +182,15 @@ export default function Wizard() {
                 <h2>Your members.</h2>
                 <p className="lede">Add your whole roster in one go. In Club Central, open your club roster and export it, then choose that file here. You can skip this and add members later.</p>
                 <RosterImport rows={roster} onRows={setRoster} />
+              </>
+            )}
+            {step === 5 && (
+              <>
+                <h2>Awards so far.</h2>
+                <p className="lede">Upload your Education Achievements report and each award goes to its member, with its date. You can skip this and add them later.</p>
+                {roster.some((r) => r.on)
+                  ? <AwardsImport members={roster.filter((r) => r.on)} clubNumber={tmNum} items={awards} onItems={setAwards} />
+                  : <p className="fine">Add your members on the step before, then their awards can be matched to them.</p>}
               </>
             )}
             {err && <p className="err">{err}</p>}

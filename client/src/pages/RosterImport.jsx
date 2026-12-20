@@ -25,7 +25,7 @@ function yearOpts(done) {
   ];
 }
 
-export function PathDone({ path, done, thisYear, onChange }) {
+export function PathDone({ path, done, thisYear, onChange, dated = false }) {
   const n = done ?? 0;
   return (
     <div className="ppick pdone">
@@ -34,7 +34,7 @@ export function PathDone({ path, done, thisYear, onChange }) {
         onChange={(v) => onChange(v === '__none' ? { path_name: '', levels_done: 0, levels_this_year: 0 } : { path_name: v, levels_done: path === v ? done : 0, levels_this_year: path === v ? Math.min(thisYear || 0, done || 0) : 0 })} />
       <Select sm value={n} placeholder="Level" disabled={!path} options={LEVEL_OPTS}
         onChange={(v) => onChange({ path_name: path, levels_done: v, levels_this_year: Math.min(thisYear || 0, v) })} />
-      {!!path && n > 0 && (
+      {!dated && !!path && n > 0 && (
         <div className="py">
           <span className="py-l">Earned in {programYearLabel()}</span>
           <Select sm value={Math.min(thisYear || 0, n)} searchable={false} options={yearOpts(n)}
@@ -59,12 +59,7 @@ export default function RosterImport({ rows, onRows, matchExisting = false }) {
       // inside a club that already exists: people already in Brekkie start unticked, and the VPE chooses who to update
       if (matchExisting) {
         const found = await api('/vpe/people/import/match', { method: 'POST', body: { members: list.map((r) => ({ name: r.name, email: r.email })) } });
-        list = list.map((r, i) => {
-          const m = found[i];
-          if (!m) return r;
-          const keep = !r.path_name && m.path_name;
-          return { ...r, match: m, on: false, ...(keep ? { path_name: m.path_name, levels_done: m.levels_done, guessed: false } : {}), levels_this_year: Math.min(m.levels_this_year || 0, (keep ? m.levels_done : r.levels_done) || 0) };
-        });
+        list = list.map((r, i) => (found[i] ? { ...r, match: found[i], on: false } : r));
       }
       setName(f.name); onRows(list);
     } catch (e) { setErr(e.message); }
@@ -73,7 +68,6 @@ export default function RosterImport({ rows, onRows, matchExisting = false }) {
   const chosen = rows.filter((r) => r.on).length;
   const adding = rows.filter((r) => r.on && !r.match).length, updating = rows.filter((r) => r.on && r.match).length;
   const unpaid = rows.filter((r) => r.paid === false).length;
-  const unsure = rows.filter((r) => r.on && r.enrolled && !r.path_name).length;
   return (
     <div className="ri">
       <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => { read(e.target.files?.[0]); e.target.value = ''; }} />
@@ -93,22 +87,18 @@ export default function RosterImport({ rows, onRows, matchExisting = false }) {
             </span>
             <button type="button" className="lnk" onClick={() => { onRows([]); setName(''); }}>Choose a different file</button>
           </div>
-          {unpaid > 0 && <p className="ri-note">{unpaid} {unpaid === 1 ? 'person is' : 'people are'} not paid up and will not be imported.</p>}
-          {unsure > 0 && <p className="ri-note">{unsure} {unsure === 1 ? 'member is' : 'members are'} on Pathways but the file does not say which path. Pick it, or leave it and set it later.</p>}
+          {unpaid > 0 && <p className="ri-note">{unpaid} {unpaid === 1 ? 'person is' : 'people are'} not paid up, going by the file, and left unticked.</p>}
           <ul className="ri-list">
             {rows.map((r, i) => (
               <li key={r.key + i} className={r.on ? '' : 'off'}>
                 <label className="ri-who">
-                  <input type="checkbox" checked={r.on} disabled={r.paid === false} onChange={(e) => set(i, { on: e.target.checked })} />
+                  <input type="checkbox" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} />
                   <span className="ri-t">
                     <b>{r.name}{r.match && <i className="ri-chip in">In Brekkie</i>}{r.paid === false && <i className="ri-chip">Not paid up</i>}</b>
-                    <small>{r.match
-                      ? `Now: ${r.match.path_name ? `${r.match.path_name}, Level ${Math.min(5, (r.match.path_level || 1))}` : 'no path set'}`
-                      : [r.position, r.phone || 'No phone', r.credential && `Credentials ${r.credential}`].filter(Boolean).join(' · ')}</small>
+                    <small>{[r.position, r.phone || 'No phone', r.credential && `Credentials ${r.credential}`].filter(Boolean).join(' · ')}</small>
                   </span>
                 </label>
                 {r.match && !r.on && r.paid !== false && <button type="button" className="ri-upbtn" onClick={() => set(i, { on: true })}>Update details</button>}
-                {r.on && <PathDone path={r.path_name} done={r.levels_done} thisYear={r.levels_this_year} onChange={(p) => set(i, p)} />}
               </li>
             ))}
           </ul>

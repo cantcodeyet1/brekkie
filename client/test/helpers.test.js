@@ -64,8 +64,8 @@ describe('roster import', () => {
     const csv = 'Customer ID,Name,Email,Mobile Phone,Credentials,Pathways Enrolled\n1,Ann  Lee,ANN@X.COM,0771234567,PM2,Yes\n2,,x@y.com,,,No\n3,Bob,,,,No';
     const rows = fromClubCentral(csv);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ name: 'Ann Lee', email: 'ann@x.com', phone: '+263771234567', path_name: PATH_CODES.PM, levels_done: 2, enrolled: true, guessed: true });
-    expect(rows[1]).toMatchObject({ name: 'Bob', guessed: false, enrolled: false });
+    expect(rows[0]).toMatchObject({ name: 'Ann Lee', email: 'ann@x.com', phone: '+263771234567', credential: 'PM2', path_name: '', levels_done: 0, enrolled: true });
+    expect(rows[1]).toMatchObject({ name: 'Bob', enrolled: false });
     rows[1].on = false;
     expect(toMembers(rows).map((m) => m.name)).toEqual(['Ann Lee']);
   });

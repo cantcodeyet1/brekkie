@@ -8,6 +8,7 @@ import PathCard from './PathCard.jsx';
 import RosterImport, { PathDone } from './RosterImport.jsx';
 import { toMembers } from '../roster.js';
 import { parseAwards } from '../awards.js';
+import AwardsImport from './AwardsImport.jsx';
 import { Btn, Chip, DatePick, ErrorMsg, Foot, GBadge, I, Lines, SkPage, SkRows, Meter, Modal, Page, PersonSelect, ProjectPicker, Select, Seg, Avatar, confirmBox, copyText, useDesk, useToast } from '../ui.jsx';
 
 export const VPE_NAV = [
@@ -809,7 +810,7 @@ function ImportModal({ onClose, onDone }) {
   };
   return (
     <Modal title="Import your roster" onClose={onClose} wide>
-      <p style={{ color: 'var(--mute)', fontSize: 14.5, margin: '6px 0 12px' }}>Export your club roster from Club Central and choose the file. People already in Brekkie are matched by email or name and start unticked: choose Update details to bring their phone, title, path and level up to date. Every level before the one you pick counts as finished; say which were earned this program year so they count towards your goals.</p>
+      <p style={{ color: 'var(--mute)', fontSize: 14.5, margin: '6px 0 12px' }}>Export your club roster from Club Central and choose the file. People already in Brekkie are matched by email or name and start unticked: choose Update details to bring their phone and title up to date. Paths, levels and awards come from your Education Achievements report, under Add awards.</p>
       <RosterImport rows={rows} onRows={setRows} matchExisting />
       {err && <p className="err">{err}</p>}
       <div className="row-btns"><Btn kind="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={go} disabled={busy || !rows.some((r) => r.on)}>{busy ? 'Importing…' : `Import ${rows.filter((r) => r.on).length || ''}`.trim()}</Btn></div>
@@ -823,7 +824,12 @@ function AwardsModal({ onClose, onDone }) {
   const [left, setLeft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const rows = parseAwards(text), good = rows.filter((r) => r.ok), bad = rows.filter((r) => !r.ok);
+  const [items, setItems] = useState([]);
+  const { data: me } = useApi('/account');
+  const { data: people } = useApi('/vpe/people');
+  const members = (people?.people || people || []).filter((p) => p.kind === 'member' && p.status === 'active');
+  const rows = parseAwards(text), bad = rows.filter((r) => !r.ok);
+  const good = [...rows.filter((r) => r.ok), ...items.filter((a) => a.to).map((a) => ({ ...a, name: a.to }))].sort((x, y) => y.date.localeCompare(x.date));
   const go = async () => {
     setBusy(true); setErr('');
     try {
@@ -834,8 +840,10 @@ function AwardsModal({ onClose, onDone }) {
   };
   return (
     <Modal title="Add awards" onClose={onClose} wide>
-      <p style={{ color: 'var(--mute)', fontSize: 14.5, margin: '6px 0 12px' }}>One award to a line: name, path code and level, date (month/day/year). Names must match your roster.</p>
-      <textarea className="inp" rows={8} value={text} onChange={(e) => { setText(e.target.value); setLeft(null); }} placeholder={'Ann Lee, PM1, 09/28/2026'} aria-label="Awards" />
+      <p style={{ color: 'var(--mute)', fontSize: 14.5, margin: '6px 0 12px' }}>Upload your Education Achievements report, or type awards in below.</p>
+      <AwardsImport members={members} clubNumber={me?.club?.number || ''} items={items} onItems={(v) => { setItems(v); setLeft(null); }} />
+      <p style={{ color: 'var(--mute)', fontSize: 13.5, margin: '14px 0 6px' }}>One award to a line: name, path code and level, date (month/day/year).</p>
+      <textarea className="inp" rows={3} value={text} onChange={(e) => { setText(e.target.value); setLeft(null); }} placeholder={'Ann Lee, PM1, 09/28/2026'} aria-label="Awards" />
       {bad.length > 0 && <p className="err">Not understood: {bad.map((r) => r.line).join('; ')}</p>}
       {left && <p className="ri-note">{left.added.length} added. Left out: {left.skipped.join('; ')}.</p>}
       {err && <p className="err">{err}</p>}

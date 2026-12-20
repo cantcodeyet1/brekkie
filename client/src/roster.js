@@ -63,17 +63,18 @@ export function isPaidUp(row, today = new Date()) {
   return !d || Number.isNaN(d.getTime()) || d >= new Date(today.getFullYear(), today.getMonth(), today.getDate());
 }
 
-/* the export's rows as people to import, each with a guessed path and levels finished that the VPE can correct */
+/* the export's rows as people to import: their details and credentials. Credentials name the highest level ever reached,
+   not what someone is working on or when they earned it, so paths and levels come from the achievements report instead. */
 export function fromClubCentral(csv) {
   const out = [];
   for (const r of parseCsv(csv)) {
     const name = val(r, 'Name').replace(/\s+/g, ' ').trim();
     if (!name) continue;
     const credential = val(r, 'Credentials');
-    const guess = pathFromCredentials(credential);
     const paid = isPaidUp(r);
     out.push({
       key: val(r, 'Customer ID') || name,
+      member_no: val(r, 'Customer ID').replace(/\D/g, '').replace(/^0+/, ''),
       on: paid,
       paid,
       name,
@@ -82,9 +83,8 @@ export function fromClubCentral(csv) {
       credential,
       position: val(r, 'Current Position'),
       enrolled: /^y/i.test(val(r, 'Pathways Enrolled')),
-      path_name: guess?.path_name || '',
-      levels_done: guess?.levels_done ?? 0,
-      guessed: !!guess,
+      path_name: '',
+      levels_done: 0,
     });
   }
   return out;
@@ -93,6 +93,7 @@ export function fromClubCentral(csv) {
 /* what the server takes */
 export const toMembers = (rows) => rows.filter((r) => r.on).map((r) => ({
   name: r.name, email: r.email, phone: r.phone, credential: r.credential,
+  awards: r.awards || [], member_no: r.member_no || '',
   path_name: r.path_name || '', levels_done: r.path_name ? Number(r.levels_done) || 0 : 0,
   levels_this_year: r.path_name ? Math.min(Number(r.levels_this_year) || 0, Number(r.levels_done) || 0) : 0,
 }));

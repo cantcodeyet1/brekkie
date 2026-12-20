@@ -3578,3 +3578,8 @@ button.it-go{background:none;border:0;padding:0;cursor:pointer}
 .app.desk .side .me-id>span:not(.av){flex:none;width:142px}
 .app.desk .side.mini .me-id>span:not(.av){max-width:none}
 .app.desk .side.mini .me-btn{overflow:hidden}
+
+.ri-awards{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}
+
+.ri-aw{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.ri-aw .ri-t{display:grid;gap:6px;min-width:180px;flex:1}

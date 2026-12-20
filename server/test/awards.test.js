@@ -43,3 +43,9 @@ test('dated awards count for members on the roster, across paths, and nobody els
   assert.equal(goals[0].have, 1);
   assert.equal(goals[4].have, 1);
 });
+
+test('awards that come with the roster rows are dated on import', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  await call('POST', '/api/vpe/people/import', { token: b, body: { members: [{ name: 'Cy Moyo', path_name: 'Presentation Mastery', levels_done: 1, levels_this_year: 0, awards: [{ path: 'Presentation Mastery', level: 1, date: today }] }] } });
+  assert.equal((await call('GET', '/api/vpe/dashboard', { token: b })).json.goals[0].have, 1);
+});
