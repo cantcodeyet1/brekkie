@@ -78,6 +78,9 @@ app.use(wrap(async (req, _res, next) => {
   }
   next();
 }));
+import { officerList, syncExco } from './exco.js';
+import { pathsFromCredentials } from './credentials.js';
+
 const needPerson = (req, res, next) => (req.person ? next() : bad(res, 'Sign in required', 401));
 const needVpe = (req, res, next) => (req.person?.is_vpe ? next() : bad(res, 'VPE only', 403));
 // only the VPE themselves, not a committee member, can give or take away VPE access
@@ -87,7 +90,7 @@ const isSuper = (p) => !!p?.is_super && !!p.password_hash;
 const needSuper = (req, res, next) => (isSuper(req.person) ? next() : bad(res, 'Not found', 404));
 const needRole = (req, res, next) => (req.role ? next() : bad(res, 'This link is not valid', 401));
 const clubOf = (req) => req.person?.club_id ?? req.role?.club_id;
-const pub = (p) => p && { id: p.id, name: p.name, kind: p.kind, status: p.status, email: p.email, is_vpe: p.is_vpe, committee: !!p.committee, is_tm: p.is_tm !== false };
+const pub = (p) => p && { id: p.id, name: p.name, kind: p.kind, status: p.status, email: p.email, is_vpe: p.is_vpe, committee: !!p.committee, exco_role: p.exco_role || null, is_tm: p.is_tm !== false };
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -197,6 +200,7 @@ async function upsertMember(run, clubId, m) {
   // the Toastmasters member number: the achievements report sometimes gives only that
   const no = cleanNum(m.member_no).slice(0, 12); if (no) await run('update people set member_no=$1 where id=$2', [no, p.id]);
   for (const a of (Array.isArray(m.awards) ? m.awards : []).slice(0, 30)) if (await goodAward(run, a)) await addAward(run, p.id, String(a.path), Number(a.level), a.date);
+  await pathsFromCredentials(run, clubId);
   return { id: p.id, name: p.name, made };
 }
 
@@ -367,8 +371,8 @@ app.post('/api/clubs', wrap(async (req, res) => {
 
 /* the signed-in person's account, and their club's details */
 app.get('/api/account', needPerson, wrap(async (req, res) => {
-  const [c] = await q('select name, join_code, pattern, guest_days, venue, meeting_time, tm_number, agenda_profile, agenda_template_name, agenda_template_checks from clubs where id=$1', [req.person.club_id]);
-  res.json({ name: req.person.name, email: req.person.email || '', path_name: req.person.path_name || null, path_level: req.person.path_level ?? null, has_password: !!req.person.password_hash, club: { name: c.name, number: c.tm_number || '', join_code: req.person.is_vpe ? c.join_code : undefined, pattern: c.pattern, pattern_text: describePattern(c.pattern), guest_days: c.guest_days || 30, venue: c.venue || '', meeting_time: c.meeting_time || '', agenda_profile: req.person.is_vpe ? c.agenda_profile || null : undefined, agenda_template: req.person.is_vpe && c.agenda_template_name ? { name: c.agenda_template_name, parts: c.agenda_template_checks || [] } : undefined } });
+  const [c] = await q('select name, exco_access, join_code, pattern, guest_days, venue, meeting_time, tm_number, agenda_profile, agenda_template_name, agenda_template_checks from clubs where id=$1', [req.person.club_id]);
+  res.json({ name: req.person.name, email: req.person.email || '', path_name: req.person.path_name || null, path_level: req.person.path_level ?? null, has_password: !!req.person.password_hash, club: { name: c.name, exco_access: !!c.exco_access, number: c.tm_number || '', join_code: req.person.is_vpe ? c.join_code : undefined, pattern: c.pattern, pattern_text: describePattern(c.pattern), guest_days: c.guest_days || 30, venue: c.venue || '', meeting_time: c.meeting_time || '', agenda_profile: req.person.is_vpe ? c.agenda_profile || null : undefined, agenda_template: req.person.is_vpe && c.agenda_template_name ? { name: c.agenda_template_name, parts: c.agenda_template_checks || [] } : undefined } });
 }));
 /* the club at a glance, for the VPE's Club page */
 app.get('/api/vpe/club/summary', needPerson, needVpe, wrap(async (req, res) => {
@@ -398,7 +402,19 @@ function cleanProfile(p) {
   const out = { region: s(p.region, 80), mission: '', officers };
   return out.region || officers.length ? out : null;
 }
+/* while the exco has access, changing who is on it gives or takes away access, so only the VPE may */
+async function excoLocked(req) {
+  if (!req.person.committee || !('agenda_profile' in req.body || req.body.profile)) return false;
+  const [c] = await q('select agenda_profile, exco_access from clubs where id=$1', [req.person.club_id]);
+  return !!c.exco_access && officerList(cleanProfile(req.body.agenda_profile ?? req.body.profile)) !== officerList(c.agenda_profile);
+}
+app.put('/api/vpe/club/exco-access', needPerson, needMainVpe, wrap(async (req, res) => {
+  await q('update clubs set exco_access=$1 where id=$2', [!!req.body.on, req.person.club_id]);
+  await syncExco(q, req.person.club_id);
+  res.json({ ok: true });
+}));
 app.put('/api/vpe/club', needPerson, needVpe, wrap(async (req, res) => {
+  if (await excoLocked(req)) return bad(res, 'The exco has VPE access, so only the VPE can change who is on it', 403);
   const pc = cleanPattern(req.body.pattern); if (pc.error) return bad(res, pc.error);
   const name = String(req.body.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
   const gd = Math.min(180, Math.max(7, parseInt(req.body.guest_days, 10) || 30));
@@ -412,7 +428,10 @@ app.put('/api/vpe/club', needPerson, needVpe, wrap(async (req, res) => {
     if (tm && (await q('select 1 as x from clubs where tm_number=$1 and id<>$2', [tm, req.person.club_id])).length) return bad(res, 'Another club on Brekkie already uses that number', 409);
   }
   await q("update clubs set pattern=$1, name=coalesce(nullif($2, ''), name), guest_days=$4, venue=$5, meeting_time=$6, tm_number=case when $7::boolean then $8 else tm_number end where id=$3", [JSON.stringify(pc.pattern), name, req.person.club_id, gd, venue, mtime, 'number' in req.body, tm ?? null]);
-  if ('agenda_profile' in req.body) await q('update clubs set agenda_profile=$1 where id=$2', [cleanProfile(req.body.agenda_profile) ? JSON.stringify(cleanProfile(req.body.agenda_profile)) : null, req.person.club_id]);
+  if ('agenda_profile' in req.body) {
+    await q('update clubs set agenda_profile=$1 where id=$2', [cleanProfile(req.body.agenda_profile) ? JSON.stringify(cleanProfile(req.body.agenda_profile)) : null, req.person.club_id]);
+    await syncExco(q, req.person.club_id);
+  }
   res.json({ ok: true });
 }));
 app.put('/api/vpe/club/theme', needPerson, needVpe, wrap(async (req, res) => {
@@ -1447,6 +1466,7 @@ app.get('/api/vpe/dashboard', needPerson, needVpe, wrap(async (req, res) => {
   const ys = Number(req.query.year) >= 2000 && Number(req.query.year) <= 2100 ? Number(req.query.year) : curStart;
   const year = { ...programYear(`${ys}-07-01`), current: ys === curStart, days_left: ys === curStart ? cur.days_left : 0 };
   year.elapsed = ys === curStart ? Math.min(1, Math.max(0, 1 - cur.days_left / 365)) : ys < curStart ? 1 : 0;
+  await pathsFromCredentials(q, club);
   const years = [curStart + 1, curStart, curStart - 1].map((y) => ({ value: y, label: `${y}-${String(y + 1).slice(2)}` }));
   const people = await q(`select * from people where club_id=$1 and kind='member' and status='active' order by name`, [club]);
   const roles = await q(`select r.person_id, r.speech_title, ${DATE('m.date')} as date, m.number, pr.name as project from meeting_roles r join meetings m on m.id=r.meeting_id
@@ -1590,8 +1610,9 @@ app.post('/api/vpe/people/:id/projects', needPerson, needVpe, wrap(async (req, r
 
 app.get('/api/vpe/people', needPerson, needVpe, wrap(async (req, res) => {
   const club = req.person.club_id;
+  await pathsFromCredentials(q, club);
   await syncCredentials(club);
-  const people = await q(`select id,name,member_no,email,credential,credential_manual,path_name,path_level,join_requested_at,kind,status,is_vpe,committee,is_tm,case when kind='guest' then token end as token,phone,(password_hash is not null) as has_pw,invited_at,last_login_at,created_via,${DATE('temp_until')} as temp_until, ${DATE('created_at')} as added from people where club_id=$1 order by name`, [club]);
+  const people = await q(`select id,name,member_no,exco_role,email,credential,credential_manual,path_name,path_level,join_requested_at,kind,status,is_vpe,committee,is_tm,case when kind='guest' then token end as token,phone,(password_hash is not null) as has_pw,invited_at,last_login_at,created_via,${DATE('temp_until')} as temp_until, ${DATE('created_at')} as added from people where club_id=$1 order by name`, [club]);
   // plain counts that can be checked by hand
   const counts = async (sql) => Object.fromEntries((await q(sql, [club])).map((r) => [r.pid, r.n]));
   const speeches = await counts(`select e.speaker_id as pid, count(*)::int as n from evaluations e join meetings m on m.id=e.meeting_id where m.club_id=$1 group by e.speaker_id`);
@@ -1635,6 +1656,7 @@ app.post('/api/vpe/people/import', needPerson, needVpe, wrap(async (req, res) =>
     const r = await upsertMember(q, req.person.club_id, m);
     if (r.skipped) skipped.push(`${r.name || 'A row'}: ${r.skipped}`); else r.made ? added++ : updated++;
   }
+  if (!req.person.committee) await syncExco(q, req.person.club_id);
   res.json({ added, updated, skipped });
 }));
 /* awards already earned, each with its own date, for members who are on the roster. Anyone else is left out.

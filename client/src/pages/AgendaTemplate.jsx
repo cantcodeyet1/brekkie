@@ -4,6 +4,7 @@ import { Btn, I, Select, promptBox } from '../ui.jsx';
 
 /* ───────── a club's agenda details: area line (found from the club number) and the executive committee ─────────
    value: { profile: { region, mission, officers: [{ role, name, phone }] }, blocks, start } or null */
+const key = (n) => String(n || '').split(',')[0].toLowerCase().replace(/\./g, ' ').split(/\s+/).filter((w) => w.length > 1).join(' ');
 const BLANK = { profile: { region: '', mission: '', officers: [] }, blocks: [], start: '' };
 const OFFICERS = ['President', 'VP Education', 'VP Membership', 'VP Public Relations', 'Secretary', 'Treasurer', 'Sergeant-At-Arms'];
 const MAX = 10;   // the side of the agenda page fits ten (the type tightens after seven)
@@ -28,6 +29,14 @@ export default function AgendaTemplate({ value, onChange, number = '', members =
   const pickOfficer = (i, id) => { const o = p.officers[i]; const m = team.find((x) => String(x.id) === String(id)); if (m) setOff(i, { name: nameOf(m), phone: m.phone || o.phone || '' }); };
   const move = (i, d) => { const a = [...p.officers]; [a[i], a[i + d]] = [a[i + d], a[i]]; setP({ officers: a }); };
   const fillExco = () => setP({ officers: OFFICERS.map((role, i) => p.officers[i] || { role, name: '', phone: '' }) });
+  const [list, setList] = useState(null);   // the pasted list, while its box is open
+  const usePasted = () => {
+    const officers = list.split(/\r?\n/).map((l) => /^\s*([^:\t]{2,40})[:\t]\s*(.+?)\s*$/.exec(l)).filter(Boolean).slice(0, MAX).map((m) => {
+      const who = team.find((t) => key(t.name) === key(m[2]));
+      return { role: m[1].trim(), name: m[2], phone: who?.phone || '' };
+    });
+    if (officers.length) { setP({ officers }); setList(null); }
+  };
   const preview = async () => {
     setPeeking(true); setNote('');
     const w = window.open('', '_blank');   // opened now, while the click still counts
@@ -46,6 +55,13 @@ export default function AgendaTemplate({ value, onChange, number = '', members =
       {note && <p className="fine">{note}</p>}
       <p className="fl" style={{ marginBottom: 6 }}>Executive committee <i>({team.length ? 'pick each officer from your members; ' : ''}use the arrows to reorder; shown down the side of the agenda)</i></p>
       {p.officers.length < OFFICERS.length && <button type="button" className="lnk" onClick={fillExco}>Add all seven officers</button>}
+      <button type="button" className="lnk at-paste" onClick={() => setList(list === null ? '' : null)}>Paste a list</button>
+      {list !== null && (
+        <div>
+          <textarea className="inp" rows={8} value={list} onChange={(e) => setList(e.target.value)} placeholder={'President: Ann Lee, PM2\nVPE: Bo Dube'} aria-label="Executive committee list" />
+          <Btn onClick={usePasted} disabled={!list.includes(':')}>Use this list</Btn>
+        </div>
+      )}
       <div className="at-offs">
         {p.officers.map((o, i) => (
           <div className="at-off" key={i}>

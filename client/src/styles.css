@@ -3583,3 +3583,14 @@ button.it-go{background:none;border:0;padding:0;cursor:pointer}
 
 .ri-aw{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .ri-aw .ri-t{display:grid;gap:6px;min-width:180px;flex:1}
+
+.at-paste{margin-left:14px}
+.exco-sw{display:flex;gap:12px;align-items:flex-start;margin:16px 0;cursor:pointer}
+.exco-sw input{position:absolute;opacity:0;width:1px;height:1px}
+.exco-sw>i{flex:none;width:44px;height:26px;border-radius:99px;background:#d2d2d7;position:relative;transition:background .2s}
+.exco-sw>i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.exco-sw input:checked+i{background:var(--blue)}
+.exco-sw input:checked+i::after{transform:translateX(18px)}
+.exco-sw input:focus-visible+i{outline:2px solid var(--blue);outline-offset:2px}
+.exco-sw b{display:block;font:600 14.5px var(--head)}
+.exco-sw small{display:block;color:var(--mute);font-size:13px;margin-top:2px}

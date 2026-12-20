@@ -405,3 +405,7 @@ update meeting_roles r set label = x.label
  where r.id = x.id and r.label <> x.label and r.label ~ '^(Speaker|Speech Evaluator) [0-9]+$';
 
 alter table people add column if not exists member_no text;
+alter table clubs add column if not exists exco_access boolean not null default false;
+alter table people add column if not exists exco_access boolean not null default false;
+alter table people add column if not exists exco_role text;
+alter table people add column if not exists cred_read boolean;

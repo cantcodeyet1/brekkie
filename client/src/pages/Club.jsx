@@ -124,6 +124,12 @@ export default function Club() {
                   onClick={async () => { try { await api('/vpe/club/agenda-design', { method: 'PUT', body: { design: v } }); look.reload(); toast(l); } catch (e) { toast(e.message); } }}>{l}</button>)}
               </div>
               <AgendaTemplate value={agenda || null} onChange={setAgenda} number={tm} members={ppl.data || []} />
+              <label className="exco-sw">
+                <input type="checkbox" role="switch" checked={!!data.club.exco_access}
+                  onChange={async (e) => { const on = e.target.checked; try { await api('/vpe/club/exco-access', { method: 'PUT', body: { on } }); reload(); ppl.reload(); toast(on ? 'The exco can now manage the club' : 'Exco access switched off'); } catch (x) { toast(x.message); } }} />
+                <i aria-hidden="true" />
+                <span><b>Give the exco VPE access</b><small>Everyone on the saved list who is a member can manage the club, tagged with their office. Invite them from Members so they can sign in.</small></span>
+              </label>
               {(agenda || data.club.agenda_profile) && <div className="cl-btns"><Btn onClick={saveAgenda} disabled={busy === 'agenda'}>{busy === 'agenda' ? 'Saving…' : agenda ? 'Save agenda details' : 'Use the standard page'}</Btn></div>}
             </div>
           </section>

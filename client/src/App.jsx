@@ -98,7 +98,7 @@ function VpeArea() {
   if (!data) return <Loading />;
   if (data.type !== 'vpe') return <Navigate to="/m" replace />;
   return (
-    <Shell nav={VPE_NAV} theme={data.theme} who={data.person.name} tag={data.person.committee ? 'VPEc' : 'VPE'} sub={data.club || 'Your club'} switcher={<ClubSwitch clubs={mine.data?.clubs?.length > 1 ? mine.data.clubs.map((c) => (c.current ? { ...c, theme: data.theme } : c)) : [{ club: data.club || 'Your club', theme: data.theme, current: true, token: 'here', type: 'vpe' }]} />}
+    <Shell nav={VPE_NAV} theme={data.theme} who={data.person.name} tag={data.person.exco_role || (data.person.committee ? 'VPEc' : 'VPE')} sub={data.club || 'Your club'} switcher={<ClubSwitch clubs={mine.data?.clubs?.length > 1 ? mine.data.clubs.map((c) => (c.current ? { ...c, theme: data.theme } : c)) : [{ club: data.club || 'Your club', theme: data.theme, current: true, token: 'here', type: 'vpe' }]} />}
       views={[...(data.super ? [{ to: '/admin', label: 'Super admin', icon: I.chart }] : []), { to: '/m', label: 'My member page', icon: I.home }]} onSignOut={signOut(nav)} onAccount={() => setAcct(true)}>
       <Routes>
         <Route index element={<Dashboard />} />
