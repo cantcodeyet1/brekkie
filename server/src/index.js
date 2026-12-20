@@ -331,7 +331,10 @@ async function applyTemplate(run, clubId, t) {
   if (Object.keys(next).length) await run('update clubs set agenda_default=$1 where id=$2', [JSON.stringify(next), clubId]);
 }
 app.post('/api/vpe/club/agenda-template', needPerson, needVpe, wrap(async (req, res) => {
+  // this is what "Save agenda details" calls, so the exco list arrives here: same rule and same follow-up as the club page
+  if (await excoLocked(req)) return bad(res, 'The exco has VPE access, so only the VPE can change who is on it', 403);
   await applyTemplate(q, req.person.club_id, req.body);
+  await syncExco(q, req.person.club_id);
   res.json({ ok: true });
 }));
 
@@ -1476,6 +1479,8 @@ app.get('/api/vpe/dashboard', needPerson, needVpe, wrap(async (req, res) => {
   const year = { ...programYear(`${ys}-07-01`), current: ys === curStart, days_left: ys === curStart ? cur.days_left : 0 };
   year.elapsed = ys === curStart ? Math.min(1, Math.max(0, 1 - cur.days_left / 365)) : ys < curStart ? 1 : 0;
   await pathsFromCredentials(q, club);
+  // the VPE's own visit brings access into line with a list saved earlier
+  if (!req.person.committee) await syncExco(q, club);
   const years = [curStart + 1, curStart, curStart - 1].map((y) => ({ value: y, label: `${y}-${String(y + 1).slice(2)}` }));
   const people = await q(`select * from people where club_id=$1 and kind='member' and status='active' order by name`, [club]);
   const roles = await q(`select r.person_id, r.speech_title, ${DATE('m.date')} as date, m.number, pr.name as project from meeting_roles r join meetings m on m.id=r.meeting_id

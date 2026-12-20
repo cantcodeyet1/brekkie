@@ -49,3 +49,11 @@ test('the exco switch gives and takes back access, and only the VPE controls it'
   await call('PUT', '/api/vpe/club/exco-access', { token: a, body: { on: false } });
   assert.equal((await ann()).is_vpe, false);
 });
+
+test('saving the list from the agenda section gives access while the switch is already on', async () => {
+  await call('PUT', '/api/vpe/club/exco-access', { token: a, body: { on: true } });
+  await call('PUT', '/api/vpe/club', { token: a, body: { pattern, agenda_profile: { officers: [] } } });
+  await call('POST', '/api/vpe/club/agenda-template', { token: a, body: { profile: { region: '', officers: [{ role: 'VPE', name: 'Ann Lee, IP2' }] }, blocks: [], start: '' } });
+  const ann = (await call('GET', '/api/vpe/people', { token: a })).json.find((p) => p.name === 'Ann Lee');
+  assert.deepEqual([ann.exco_role, ann.is_vpe], ['VPE', true]);
+});
